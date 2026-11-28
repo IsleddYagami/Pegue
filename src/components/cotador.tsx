@@ -735,10 +735,18 @@ export function Cotador() {
             <div className="flex items-start gap-3">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#C9A84C]" />
               <div>
+                {/* Titulo por motivo. Antes TODA recusa dizia "confirmar o
+                    bairro" — inclusive quando a saida e a entrega eram o mesmo
+                    lugar, ou fora do estado. Status errado pro outro lado. */}
                 <p className="font-semibold text-white">
                   {resp.motivo === "area_indisponivel"
                     ? "Essa região a gente combina antes"
-                    : "Preciso confirmar o bairro antes de dar preço"}
+                    : resp.motivo === "mesma_origem_e_destino"
+                      ? "A saída e a entrega estão no mesmo lugar"
+                      : resp.motivo === "origem_fora_do_estado" ||
+                          resp.motivo === "destino_fora_do_estado"
+                        ? "Fora de São Paulo a gente combina antes"
+                        : "Preciso confirmar o bairro antes de dar preço"}
                 </p>
                 <p className="mt-1 text-sm text-gray-400">
                   {resp.mensagem || "Confere o bairro e a cidade e tenta de novo."}

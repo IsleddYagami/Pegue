@@ -5,6 +5,7 @@ import { Loader2, MapPin, Search, X } from "lucide-react";
 import { fetchComTimeout } from "@/lib/fetch-utils";
 import { MIN_LETRAS_BUSCA, type SugestaoBairro } from "@/lib/busca-bairro";
 import { SeletorCidade } from "@/components/seletor-cidade";
+import type { LocalEscolhido } from "@/lib/endereco-local";
 
 // ESCREVE O BAIRRO, A TELA MOSTRA EM QUE CIDADES ELE EXISTE.
 //
@@ -21,42 +22,56 @@ import { SeletorCidade } from "@/components/seletor-cidade";
 // OpenStreetMap nao conhece todo bairro (ver lib/busca-bairro): sem ela, quem
 // mora num bairro que o mapa nao tem ficaria preso de novo — o mesmo erro com
 // outra roupa.
+//
+// ENDERECO COM NUMERO — ordem do Fabio, 21/Nov/2026: *"o ideal nao era esta
+// nessas duas primeiras a pessoas escolhe se quer colocar bairro ou
+// endereco?"*, respondido com "Coloca".
+// Entao e' OPCAO, nunca etapa nova: quem so' quer o preco continua no bairro,
+// em dois toques. Quem quer o preco do ponto exato troca pra endereco, escreve
+// rua e numero e escolhe a cidade. Nos dois modos a CIDADE e' escolhida na
+// tela — e' ela que o servidor exige que o mapa confirme (lib/cotacao), senao
+// recusa. Nao custa chamada de API nova: o geocode continua sendo um por ponta.
 
 /** Mesma comparacao do servidor (lib/cotacao): sem acento, sem caixa. */
 function comparavel(s: string): string {
   return s
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .trim();
 }
 
-export interface Local {
-  bairro: string;
-  cidade: string;
-}
+/** O que a tela devolve. A frase que vai pro mapa sai de lib/endereco-local. */
+export type Local = LocalEscolhido;
+
+type Modo = "bairro" | "endereco";
 
 interface Props {
   valor: Local;
   onMudar: (l: Local) => void;
   rotulo: string;
+  /** O mesmo rotulo, com a palavra "endereco" — o modo endereco usa este. */
+  rotuloEndereco: string;
   exemplo: string;
 }
 
-export function SeletorLocal({ valor, onMudar, rotulo, exemplo }: Props) {
+export function SeletorLocal({ valor, onMudar, rotulo, rotuloEndereco, exemplo }: Props) {
+  const [modo, setModo] = useState<Modo>(valor.endereco ? "endereco" : "bairro");
   const [texto, setTexto] = useState(valor.bairro);
+  const [rua, setRua] = useState(valor.endereco ?? "");
   const [sugestoes, setSugestoes] = useState<SugestaoBairro[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [buscou, setBuscou] = useState(false);
   const [manual, setManual] = useState(false);
   const idCampo = useId();
+  const idRua = useId();
   const ultimaBusca = useRef("");
 
   // Cidade sozinha basta: quem nao achou o bairro escolhe so' a cidade.
   const escolhido = !!valor.cidade;
 
   useEffect(() => {
-    if (escolhido) return;
+    if (escolhido || modo !== "bairro") return;
     const termo = texto.trim();
     // Texto curto demais: nao busca e NAO mexe em estado aqui. Quem limpa a
     // lista e o onChange do campo — a regra da casa proibe setState sincrono
@@ -90,17 +105,19 @@ export function SeletorLocal({ valor, onMudar, rotulo, exemplo }: Props) {
       vivo = false;
       clearTimeout(timer);
     };
-  }, [texto, escolhido]);
+  }, [texto, escolhido, modo]);
 
   if (escolhido) {
+    const linhaDeCima = valor.endereco?.trim() || valor.bairro;
     return (
       <div>
         <span className="mb-1.5 block text-sm font-semibold text-gray-300">{rotulo}</span>
         <button
           type="button"
           onClick={() => {
-            onMudar({ bairro: "", cidade: "" });
+            onMudar({ bairro: "", cidade: "", endereco: "" });
             setTexto("");
+            setRua("");
             setSugestoes([]);
             setBuscou(false);
             setManual(false);
@@ -110,9 +127,9 @@ export function SeletorLocal({ valor, onMudar, rotulo, exemplo }: Props) {
           <span className="flex min-w-0 items-center gap-2">
             <MapPin className="h-4 w-4 shrink-0 text-[#C9A84C]" />
             <span className="min-w-0 truncate">
-              {valor.bairro ? (
+              {linhaDeCima ? (
                 <>
-                  <strong className="text-white">{valor.bairro}</strong>
+                  <strong className="text-white">{linhaDeCima}</strong>
                   <span className="text-gray-400"> · {valor.cidade}</span>
                 </>
               ) : (
@@ -129,12 +146,84 @@ export function SeletorLocal({ valor, onMudar, rotulo, exemplo }: Props) {
   }
 
   const semResultado = buscou && !buscando && sugestoes.length === 0;
+  const ruaEscrita = rua.trim();
+  const temNumero = /\d/.test(ruaEscrita);
+
+  // Os dois modos, um toque cada. O bairro vem marcado: e' o caminho curto.
+  const abas = (
+    <div className="mb-3 flex gap-2" role="tablist" aria-label="Como informar o local">
+      {(
+        [
+          ["bairro", "Bairro"],
+          ["endereco", "Endereço com número"],
+        ] as const
+      ).map(([m, nome]) => (
+        <button
+          key={m}
+          type="button"
+          role="tab"
+          aria-selected={modo === m}
+          onClick={() => setModo(m)}
+          className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            modo === m
+              ? "border-[#C9A84C] bg-[#C9A84C]/10 text-[#C9A84C]"
+              : "border-gray-700 bg-[#111] text-gray-400 hover:border-gray-600 hover:text-gray-200"
+          }`}
+        >
+          {nome}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (modo === "endereco") {
+    return (
+      <div>
+        <label htmlFor={idRua} className="mb-1.5 block text-sm font-semibold text-gray-300">
+          {rotuloEndereco}
+        </label>
+        {abas}
+        <input
+          id={idRua}
+          value={rua}
+          onChange={(e) => setRua(e.target.value)}
+          placeholder="Ex: Rua Antônio Agu, 120"
+          maxLength={120}
+          autoComplete="off"
+          aria-label={`${rotuloEndereco} — rua e número`}
+          className="w-full rounded-xl border border-gray-700 bg-[#111] px-4 py-3.5 text-lg text-white placeholder-gray-600 outline-none focus:border-[#C9A84C]"
+        />
+        {ruaEscrita.length > 0 && !temNumero && (
+          <p className="mt-2 text-xs text-gray-500">
+            Põe o número também — assim o preço sai do ponto certo, não do meio da rua.
+          </p>
+        )}
+
+        {/* A cidade continua sendo escolhida na tela: e' ela que o servidor
+            exige que o mapa confirme antes de cotar. */}
+        <div className="mt-4 border-t border-gray-800 pt-4">
+          <SeletorCidade
+            valor=""
+            rotulo="Cidade"
+            onEscolher={(cidade) => {
+              if (!cidade || !ruaEscrita) return;
+              onMudar({ bairro: "", cidade, endereco: ruaEscrita });
+            }}
+          />
+        </div>
+        {!ruaEscrita && (
+          <p className="mt-2 text-xs text-gray-600">Escreve a rua e o número antes da cidade.</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div>
       <label htmlFor={idCampo} className="mb-1.5 block text-sm font-semibold text-gray-300">
         {rotulo}
       </label>
+      {abas}
       <div className="relative">
         <input
           id={idCampo}
@@ -174,7 +263,7 @@ export function SeletorLocal({ valor, onMudar, rotulo, exemplo }: Props) {
               key={`${s.bairro}|${s.cidade}`}
               type="button"
               onClick={() => {
-                onMudar({ bairro: s.bairro, cidade: s.cidade });
+                onMudar({ bairro: s.bairro, cidade: s.cidade, endereco: "" });
                 setTexto(s.bairro);
               }}
               aria-label={`${s.bairro}, ${s.cidade}`}
@@ -215,7 +304,7 @@ export function SeletorLocal({ valor, onMudar, rotulo, exemplo }: Props) {
               // Escreveu o nome da propria cidade no campo do bairro (o caso do
               // "cotia"): nao vira "cotia, Cotia" — vira a cidade, so'.
               const ehONomeDaCidade = comparavel(digitado) === comparavel(cidade);
-              onMudar({ bairro: ehONomeDaCidade ? "" : digitado, cidade });
+              onMudar({ bairro: ehONomeDaCidade ? "" : digitado, cidade, endereco: "" });
             }}
           />
         </div>

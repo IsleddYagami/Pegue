@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { fetchComTimeout } from "@/lib/fetch-utils";
 import { SeletorLocal, type Local } from "@/components/seletor-local";
+import { enderecoParaCotar } from "@/lib/endereco-local";
+import { textoDoOrcamento } from "@/lib/texto-orcamento";
 import { SeletorItens } from "@/components/seletor-itens";
 import {
   cabeNoVeiculo,
@@ -49,9 +51,15 @@ import { VEICULOS } from "@/lib/veiculos";
 // sabem o bairro de retira e entrega, e para termos certeza do bairro que ele
 // esta citando por isso eu falei p colocar cidade assim nao tem erro, depois
 // caso ele feche e aceite contratar o servico ai simele inclui o endereco
-// completo". Entao a cotacao vai com bairro + cidade, e o endereco com numero
-// e' combinado depois, quando ele fecha — que tambem e' o que o projeto ja
-// decidiu antes, por privacidade.
+// completo". Entao o PADRAO continua sendo bairro + cidade, e ninguem e'
+// obrigado a digitar endereco pra ver preco.
+//
+// ENDERECO COM NUMERO E' OPCAO (ordem dele, 21/Nov/2026: *"o ideal nao era
+// esta nessas duas primeiras a pessoas escolhe se quer colocar bairro ou
+// endereco?"*, respondida com "Coloca"). Quem quiser troca a aba no passo 1 ou
+// 2 e escreve rua e numero; quem nao quiser nem ve diferenca. Endereco escrito
+// cota o ponto exato em vez do centro do bairro, e e' ele que chega pro
+// fretista no pedido (origem_endereco / destino_endereco).
 //
 // LEI QUE NAO MUDOU: jamais cotar sem certeza. Quem decide se sai preco e'
 // lib/cotacao.ts no servidor, com os dois pontos confirmados pelo geocoder.
@@ -140,8 +148,8 @@ function dataPorExtenso(iso: string): string {
 export function Cotador() {
   // --- o que a pessoa escolheu, na ordem do fluxo ---
   const [passo, setPasso] = useState(0);
-  const [localOrigem, setLocalOrigem] = useState<Local>({ bairro: "", cidade: "" });
-  const [localDestino, setLocalDestino] = useState<Local>({ bairro: "", cidade: "" });
+  const [localOrigem, setLocalOrigem] = useState<Local>({ bairro: "", cidade: "", endereco: "" });
+  const [localDestino, setLocalDestino] = useState<Local>({ bairro: "", cidade: "", endereco: "" });
   const [itens, setItens] = useState<ItemEscolhido[]>([]);
   const [veiculo, setVeiculo] = useState<Chave | null>(null);
   const [data, setData] = useState("");
@@ -177,13 +185,10 @@ export function Cotador() {
   // Cidade sozinha JA' VALE. Antes, quem escolhia so' a cidade na lista levava
   // um bairro inventado ("Centro") — e "Centro, Sao Paulo" cai em Diadema no
   // mapa. Nao se inventa endereco: sem bairro, cota a cidade.
-  const enderecoDe = (l: Local) => {
-    if (!l.cidade) return "";
-    const bairro = l.bairro.trim();
-    return bairro ? `${bairro}, ${l.cidade}, SP` : `${l.cidade}, SP`;
-  };
-  const origem = enderecoDe(localOrigem);
-  const destino = enderecoDe(localDestino);
+  // A frase que vai pro mapa mora em lib/endereco-local, com trava de teste:
+  // rua com numero manda, depois o bairro, depois a cidade sozinha.
+  const origem = enderecoParaCotar(localOrigem);
+  const destino = enderecoParaCotar(localDestino);
 
   // Cada passo e menor que o anterior: sem isto, ao avancar a pagina encolhe
   // e a pessoa fica olhando pro rodape em vez da proxima pergunta. Visto na
@@ -306,29 +311,58 @@ export function Cotador() {
 
   const linkWhats = (extra: string) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(extra)}`;
 
-  function textoDaCotacao(): string {
+  /**
+   * TUDO O QUE ELA RESPONDEU, NUMA MENSAGEM SO'.
+   *
+   * ORDEM DO FABIO (21/Nov/2026): *"no whats o ideal e' ja chegar p mim o que
+   * ela orcou, endereco, preco, ajudantes etc p eu ja dar sequencia no
+   * atendimento sem precisar ficar fazendo a pessoa ter que responder duas
+   * vezes a mesma coisa"*.
+   *
+   * Entao nenhuma resposta da tela pode ficar pra tras: endereco das duas
+   * pontas (com numero, se ela escreveu), distancia, servico, carga, veiculo,
+   * dia e janela, acesso, ajudantes, valor — e o nome e o WhatsApp dela quando
+   * ja' digitou, pra ele nao ter que perguntar quem e'.
+   */
+  /**
+   * TUDO O QUE ELA RESPONDEU, NUMA MENSAGEM SO'.
+   *
+   * ORDEM DO FABIO (21/Nov/2026): *"no whats o ideal e' ja chegar p mim o que
+   * ela orcou, endereco, preco, ajudantes etc p eu ja dar sequencia no
+   * atendimento sem precisar ficar fazendo a pessoa ter que responder duas
+   * vezes a mesma coisa"*.
+   *
+   * Quem monta e' lib/texto-orcamento, que tem trava de teste. Aqui so' se
+   * junta o que a tela sabe.
+   */
+  function textoDaCotacao(intencao?: string): string {
     const v = VEICULOS.find((x) => x.chave === veiculo);
-    const linhas = ["Oi! Cotei no site da Pegue:", "", `De: ${origem || "—"}`, `Para: ${destino || "—"}`];
-    if (resp?.ok === true) linhas.push(`Distância: ${resp.km} km`);
-    const carga = descricaoCarga(itens);
     // O servico vem do servidor quando ja' cotou; antes disso, do que esta
     // marcado na tela. Entulho e descarte nao podem sumir no caminho pro
     // WhatsApp: e' o que muda a equipe e o destino da carga.
     const serv = resp?.ok === true ? (resp.servico ?? servico) : servico;
-    if (serv !== "frete") linhas.push(`Serviço: ${NOME_SERVICO[serv]}`);
-    if (carga) linhas.push(`Carga: ${carga}`);
-    if (v) linhas.push(`Veículo: ${v.nome}`);
-    if (data) linhas.push(`Quando: ${dataPorExtenso(data)} — ${janela}`);
-    linhas.push(
-      `Acesso: ${acesso === "escada" ? `${andares} andar(es) de escada` : acesso === "elevador" ? "elevador" : "térreo"}`,
-    );
-    linhas.push(
-      `Ajudantes: ${resp?.ok === true ? (resp.adicionais?.ajudantes ?? ajudantes) : Math.max(ajudantes, AJUDANTES_MINIMOS[serv])}`,
-    );
-    if (resp?.ok === true && veiculo) {
-      linhas.push("", `Valor na tela: ${reais(resp.precos[veiculo].total)}`);
-    }
-    return linhas.join("\n");
+    return textoDoOrcamento({
+      intencao,
+      origem,
+      destino,
+      km: resp?.ok === true ? resp.km : null,
+      servico: serv !== "frete" ? NOME_SERVICO[serv] : null,
+      carga: descricaoCarga(itens),
+      veiculo: v?.nome ?? null,
+      quando: data ? `${dataPorExtenso(data)} — ${janela}` : null,
+      acesso:
+        acesso === "escada"
+          ? `${andares} andar(es) de escada`
+          : acesso === "elevador"
+            ? "elevador"
+            : "térreo",
+      ajudantes:
+        resp?.ok === true ? (resp.adicionais?.ajudantes ?? ajudantes) : Math.max(ajudantes, AJUDANTES_MINIMOS[serv]),
+      valor: resp?.ok === true && veiculo ? reais(resp.precos[veiculo].total) : null,
+      nome: nomeCliente,
+      telefone: telCliente,
+      pedido: pedido?.codigo ?? null,
+    });
   }
 
   async function copiarCotacao() {
@@ -398,6 +432,7 @@ export function Cotador() {
                 valor={localOrigem}
                 onMudar={setLocalOrigem}
                 rotulo="De que bairro sai"
+                rotuloEndereco="De que endereço sai"
                 exemplo="Ex: Centro, Presidente Altino, Butantã"
               />
             )}
@@ -408,6 +443,7 @@ export function Cotador() {
                 valor={localDestino}
                 onMudar={setLocalDestino}
                 rotulo="Pra que bairro vai"
+                rotuloEndereco="Pra que endereço vai"
                 exemplo="Ex: Jardim das Flores, Vila Mariana"
               />
             )}
@@ -661,7 +697,8 @@ export function Cotador() {
             </button>
             {!podeAvancar && passo <= 1 && (
               <p className="mt-2.5 text-center text-xs text-gray-600">
-                Escreve o bairro e toca no que aparecer embaixo.
+                Escreve o bairro e toca no que aparecer embaixo — ou troca pra endereço com
+                número.
               </p>
             )}
           </div>
@@ -673,10 +710,23 @@ export function Cotador() {
           </div>
         )}
 
+        {/* Deu erro de rede? Antes isso era beco sem saida: a pessoa lia o
+            aviso e parava ali. Agora sai do mesmo jeito, com a cotacao inteira
+            na mensagem. */}
         {erroRede && (
-          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/5 p-5">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
-            <p className="text-sm text-gray-300">{erroRede}</p>
+          <div className="mt-6 rounded-2xl border border-red-500/30 bg-red-500/5 p-5">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+              <p className="text-sm text-gray-300">{erroRede}</p>
+            </div>
+            <a
+              href={linkWhats(textoDaCotacao("Oi! O site travou na hora de calcular. Pode me passar o preço?"))}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#C9A84C] px-6 py-3 text-sm font-bold text-black"
+            >
+              <MessageCircle className="h-4 w-4" /> Pedir o preço no WhatsApp
+            </a>
           </div>
         )}
 
@@ -697,7 +747,21 @@ export function Cotador() {
                   A gente não chuta preço. Se o bairro não bate com a cidade, quem fala com você
                   é uma pessoa.
                 </p>
+                {/* Recusa NAO pode virar beco sem saida (ordem do Fabio,
+                    21/Nov: "ele precisa pelo menos nao travar as pessoas").
+                    Entao o WhatsApp e' o botao cheio, com tudo o que ela ja
+                    respondeu dentro da mensagem — ela nao responde de novo. */}
                 <div className="mt-4 flex flex-wrap gap-3">
+                  <a
+                    href={linkWhats(
+                      textoDaCotacao("Oi! O site não conseguiu confirmar meu bairro. Pode me passar o preço?"),
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#C9A84C] px-6 py-3 text-sm font-bold text-black"
+                  >
+                    <MessageCircle className="h-4 w-4" /> Pedir o preço no WhatsApp
+                  </a>
                   <button
                     type="button"
                     onClick={() => {
@@ -706,16 +770,8 @@ export function Cotador() {
                     }}
                     className="rounded-full border border-gray-600 px-6 py-3 text-sm font-bold text-gray-300"
                   >
-                    Corrigir o bairro
+                    Corrigir aqui
                   </button>
-                  <a
-                    href={linkWhats(textoDaCotacao())}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-full border border-[#C9A84C] px-6 py-3 text-sm font-bold text-[#C9A84C] transition-colors hover:bg-[#C9A84C]/10"
-                  >
-                    <MessageCircle className="h-4 w-4" /> Falar com a gente
-                  </a>
                 </div>
               </div>
             </div>
@@ -853,7 +909,9 @@ export function Cotador() {
               </button>
               <Truck className="h-3.5 w-3.5 text-gray-700" aria-hidden="true" />
               <span className="text-gray-600">
-                O endereço com número a gente combina quando você fechar.
+                {localOrigem.endereco?.trim() || localDestino.endereco?.trim()
+                  ? "Endereço com número já está no orçamento."
+                  : "O endereço com número a gente combina no WhatsApp."}
               </span>
             </div>
 
@@ -870,61 +928,72 @@ export function Cotador() {
                       ? "O pedido está registrado e a equipe já foi avisada. Não consegui te mandar no WhatsApp agora — chama a gente por lá com esse código."
                       : "O pedido está registrado com esse código. Nosso WhatsApp está fora do ar neste momento, então chama a gente por lá quando voltar — ou liga. Não deixa de falar com a gente."}
                 </p>
+                {/* A conversa abre com o pedido E com a cotacao inteira. Antes
+                    ia so' "fechei o pedido X" e o atendimento comecava
+                    perguntando tudo de novo. */}
                 <a
-                  href={linkWhats(`Oi! Fechei o pedido ${pedido.codigo} no site.`)}
+                  href={linkWhats(textoDaCotacao(`Oi! Fechei o pedido ${pedido.codigo} no site.`))}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#C9A84C] px-8 py-3 text-sm font-bold text-black"
                 >
-                  <MessageCircle className="h-4 w-4" /> Abrir a conversa
+                  <MessageCircle className="h-4 w-4" /> Continuar no WhatsApp
                 </a>
               </div>
             ) : (
-              <div className="mt-7 grid gap-4 md:grid-cols-2">
-                {/* CAMINHO 1 — o cliente manda. Nao depende de API nenhuma. */}
-                <div className="flex flex-col rounded-2xl border border-[#C9A84C]/20 bg-[#0A0A0A] p-6">
-                  <p className="text-base font-bold text-white">Eu mesmo mando</p>
+              <div className="mt-7 grid gap-4">
+                {/* FECHAR E' NO WHATSAPP — ordem do Fabio, 21/Nov/2026:
+                    *"por enquanto finalizar chamando no zap, mas o site precisa
+                    facilitar e ja direcionar a pessoa p o atendimento via
+                    whats caso ela queira contratar o servico ou confirmar data
+                    de agenda"*.
+                    Entao este e' o botao grande, cheio, em cima — e a mensagem
+                    ja' vai com endereco, carga, veiculo, dia, ajudantes e
+                    valor. Nao depende de API nenhuma: e' link do WhatsApp. */}
+                <div className="rounded-2xl border border-[#C9A84C]/50 bg-[#0A0A0A] p-6">
+                  <p className="text-base font-bold text-white">Quero contratar</p>
                   <p className="mt-1 text-xs leading-relaxed text-gray-500">
-                    Copia a cotação inteira — bairros, carga, veículo, dia e valor — e manda no
-                    nosso WhatsApp de atendimento.
+                    Abre nosso WhatsApp com o orçamento inteiro já escrito — endereço, carga,
+                    veículo, dia, ajudantes e valor. Você só confirma a data; não precisa
+                    responder nada duas vezes.
                   </p>
-                  <div className="mt-auto flex flex-col gap-3 pt-5">
-                    <button
-                      type="button"
-                      onClick={() => void copiarCotacao()}
-                      className="flex items-center justify-center gap-2 rounded-full border border-[#C9A84C]/40 px-6 py-3 text-sm font-bold text-[#C9A84C] transition-colors hover:bg-[#C9A84C]/10"
-                    >
-                      {copiado ? (
-                        <>
-                          <CheckCircle2 className="h-4 w-4" /> Copiado
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-4 w-4" /> Copiar a cotação
-                        </>
-                      )}
-                    </button>
-                    <a
-                      href={linkWhats(textoDaCotacao())}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-center gap-2 rounded-full bg-[#1f1a0e] px-6 py-3 text-sm font-bold text-[#C9A84C]"
-                    >
-                      <MessageCircle className="h-4 w-4" /> Abrir nosso WhatsApp
-                    </a>
-                  </div>
+                  <a
+                    href={linkWhats(
+                      textoDaCotacao("Oi! Quero contratar esse serviço e confirmar a data. Cotei no site:"),
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#C9A84C] px-8 py-4 text-base font-bold text-black transition-transform hover:scale-[1.01]"
+                  >
+                    <MessageCircle className="h-5 w-5" /> Fechar no WhatsApp
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void copiarCotacao()}
+                    className="mx-auto mt-3 flex items-center gap-2 text-xs text-gray-500 underline hover:text-gray-300"
+                  >
+                    {copiado ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" /> copiado
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> ou copiar o orçamento
+                      </>
+                    )}
+                  </button>
                 </div>
 
-                {/* CAMINHO 2 — o site fecha. */}
+                {/* Caminho 2 — o site registra o pedido e a equipe chama. */}
                 <form
                   onSubmit={fecharPedido}
-                  className="flex flex-col rounded-2xl border border-[#C9A84C]/30 bg-[#0A0A0A] p-6"
+                  className="flex flex-col rounded-2xl border border-gray-800 bg-[#0A0A0A] p-6"
                 >
-                  <p className="text-base font-bold text-white">Vocês cuidam</p>
+                  <p className="text-base font-bold text-white">Ou deixa que a gente te chama</p>
                   <p className="mt-1 text-xs leading-relaxed text-gray-500">
-                    Fechando: {VEICULOS.find((v) => v.chave === veiculo)?.nome} por{" "}
-                    {reais(resp.precos[veiculo].total)}. Só o nome e o WhatsApp — sem cadastro,
-                    sem senha.
+                    Registra o pedido aqui — {VEICULOS.find((v) => v.chave === veiculo)?.nome} por{" "}
+                    {reais(resp.precos[veiculo].total)} — e a gente te chama no WhatsApp. Só o
+                    nome e o WhatsApp, sem cadastro, sem senha.
                   </p>
 
                   <div className="mt-5 grid gap-4">

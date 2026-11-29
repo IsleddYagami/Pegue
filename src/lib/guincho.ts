@@ -93,6 +93,21 @@ export const FERIADOS_MM_DD = [
   "12-25",
 ] as const;
 
+/**
+ * O RELOGIO QUE VALE E' O DE SAO PAULO, nao o do servidor.
+ *
+ * Medido no ar em 21/Nov/2026, 21h17 de Sao Paulo: a cotacao de guincho
+ * imediato voltou com taxa "noturno". O servidor da Vercel roda em UTC, onde
+ * ja' era 00h17 — e a trava de madrugada (hora >= 22 ou < 6) pegou. Ou seja:
+ * cliente pagando 30% a mais as 21h, e deixando de pagar as 19h de Sao Paulo
+ * (22h UTC seria... o contrario). O bot do WhatsApp ja' fazia a conversao; eu
+ * perdi ela no caminho pra ca'. Nao e' detalhe: e' dinheiro errado na conta
+ * de quem esta parado na rua.
+ */
+export function agoraEmSaoPaulo(d: Date = new Date()): Date {
+  return new Date(d.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+}
+
 export interface PrecoGuincho {
   /** Antes das taxas de hora/dia. */
   base: number;
@@ -111,14 +126,16 @@ export function ehGuinchoChave(v: unknown): v is GuinchoChave {
 /**
  * O preco do guincho. Mesma conta do bot, inclusive o arredondamento.
  *
- * @param agora Momento usado pras taxas. Entra como parametro pra poder testar
- *   madrugada, feriado e domingo sem depender do relogio da maquina.
+ * @param agora Momento usado pras taxas, JA' NO FUSO DE SAO PAULO. O padrao
+ *   converte sozinho (ver agoraEmSaoPaulo); quem passa a data passa ja'
+ *   convertida — e' assim que o teste roda madrugada, feriado e domingo sem
+ *   depender do relogio da maquina.
  */
 export function precoGuincho(
   km: number,
   chave: GuinchoChave,
   quando: QuandoGuincho,
-  agora: Date = new Date(),
+  agora: Date = agoraEmSaoPaulo(),
 ): PrecoGuincho {
   const v = GUINCHO_PRECOS_VEICULO[chave];
   const kmSeguro = Math.max(0, km);

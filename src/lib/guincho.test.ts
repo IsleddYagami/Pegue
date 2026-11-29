@@ -11,6 +11,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  agoraEmSaoPaulo,
   GUINCHO_CHAVES,
   GUINCHO_PRECOS_VEICULO,
   GUINCHO_VEICULOS,
@@ -130,5 +131,37 @@ describe("taxa so' no guincho imediato", () => {
         }
       }
     }
+  });
+});
+
+describe("o relogio e' o de Sao Paulo, nao o do servidor", () => {
+  // MEDIDO NO AR em 21/Nov/2026: as 21h17 de Sao Paulo a cotacao imediata
+  // voltou com taxa "noturno", porque o servidor roda em UTC (00h17 la').
+  // Cliente pagaria 30% a mais sem motivo.
+  it("21h de Sao Paulo NAO e' madrugada, mesmo sendo 00h em UTC", () => {
+    const utc = new Date("2026-11-29T00:17:00Z"); // sabado 21h17 em Sao Paulo
+    const sp = agoraEmSaoPaulo(utc);
+    expect(sp.getHours()).toBe(21);
+    expect(sp.getDate()).toBe(28);
+
+    const r = precoGuincho(17.3, "caminhonete_suv", "agora", sp);
+    expect(r.taxaNome).not.toContain("noturno");
+    // Sabado continua valendo: 20%.
+    expect(r.taxaNome).toBe("fim de semana");
+  });
+
+  it("3h de Sao Paulo E' madrugada, mesmo sendo 06h em UTC", () => {
+    const sp = agoraEmSaoPaulo(new Date("2026-11-25T06:30:00Z")); // quarta 03h30
+    expect(sp.getHours()).toBe(3);
+    expect(precoGuincho(20, "carro_comum", "agora", sp).taxaNome).toBe("noturno");
+  });
+
+  it("a virada do dia nao troca o dia da semana da taxa", () => {
+    // Domingo 23h em Sao Paulo = segunda 02h em UTC. A taxa de fim de semana
+    // tem que seguir o domingo — mas a de madrugada tambem pega, e madrugada
+    // manda (e' a regra do bot: fim de semana so' entra sem noturno).
+    const sp = agoraEmSaoPaulo(new Date("2026-11-30T02:00:00Z"));
+    expect(sp.getDay()).toBe(0);
+    expect(precoGuincho(20, "carro_comum", "agora", sp).taxaNome).toBe("noturno");
   });
 });

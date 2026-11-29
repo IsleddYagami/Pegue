@@ -19,6 +19,7 @@ import {
   type Recusa,
 } from "@/lib/cotacao";
 import {
+  agoraEmSaoPaulo,
   ehGuinchoChave,
   precoGuincho,
   type GuinchoChave,
@@ -86,8 +87,8 @@ export function decidirGuincho(
   geoDestino: Ponto | null,
   /** Centro da cidade escolhida, so' usado quando a cidade do mapa diverge. */
   centros?: { origem?: Ponto | null; destino?: Ponto | null },
-  /** Momento das taxas de guincho imediato. Parametro pra poder testar. */
-  agora: Date = new Date(),
+  /** Momento das taxas, no fuso de Sao Paulo. Parametro pra poder testar. */
+  agora: Date = agoraEmSaoPaulo(),
 ): CotacaoGuincho | Recusa {
   const recusa = (motivo: MotivoRecusa, precisaHumano = true): Recusa => ({
     ok: false,

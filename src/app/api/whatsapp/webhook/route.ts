@@ -18,6 +18,10 @@ import {
 } from "@/lib/bot-sessions";
 import { MSG } from "@/lib/bot-messages";
 import {
+  GUINCHO_PRECOS_VEICULO as PRECOS_GUINCHO_LIB,
+  NOME_GUINCHO as NOME_GUINCHO_LIB,
+} from "@/lib/guincho";
+import {
   reverseGeocode,
   reverseGeocodeBairroCidade,
   inputContemRua,
@@ -865,20 +869,43 @@ export async function POST(req: NextRequest) {
     }
 
     let mensagemFinal = message;
+    let qtdConsolidada = 1;
     try {
-      // Debounce: aguarda 1.2s pra outras msgs em rajada chegarem
-      // (cliente WhatsApp Business as vezes manda 5-10 msgs em 2s).
-      // Se nao houver media (foto/GPS), consolida em 1 string.
+      // Debounce ADAPTATIVO (caso real Eduardo 11954596019, 7/Mai/2026):
+      // cliente mandou 5 msgs em 3s — primeira ("Gostaria de saber o valor"),
+      // depois saudacoes curtas, e SO no final o briefing rico ("De levar
+      // uma geladeira de Osasco pra Barueri"). Debounce fixo de 1.2s perdia
+      // msgs 4-5 que chegavam DEPOIS. Solucao: aguarda 1.2s, conta msgs;
+      // se chegou msg nova, espera +800ms; repete ate estabilizar OU 5s
+      // total (limite Vercel-friendly).
       if (!hasMedia && (lat === null || lat === undefined)) {
         await dormir(1200);
-        const cons = await consolidarMsgsRecentes(phoneNumber, 5);
+        let cons = await consolidarMsgsRecentes(phoneNumber, 6);
+        let ultimoCount = cons.qtdMsgs;
+        let totalEsperado = 1200;
+        const LIMITE_MS = 5000;
+        const PASSO_MS = 800;
+        // Loop adaptativo: estende ate estabilizar OU bater limite
+        while (totalEsperado < LIMITE_MS) {
+          await dormir(PASSO_MS);
+          totalEsperado += PASSO_MS;
+          const consNovo = await consolidarMsgsRecentes(phoneNumber, 6);
+          if (consNovo.qtdMsgs <= ultimoCount) {
+            cons = consNovo;
+            break; // estabilizou
+          }
+          ultimoCount = consNovo.qtdMsgs;
+          cons = consNovo;
+        }
         if (cons.textoConsolidado && cons.qtdMsgs > 1) {
           mensagemFinal = cons.textoConsolidado;
+          qtdConsolidada = cons.qtdMsgs;
           await supabase.from("bot_logs").insert({
             payload: {
               tipo: "webhook_msgs_consolidadas",
               phone_masked: phoneNumber.replace(/\d(?=\d{4})/g, "*"),
               qtd_msgs: cons.qtdMsgs,
+              total_espera_ms: totalEsperado,
               preview: mensagemFinal.slice(0, 200),
             },
           });
@@ -888,6 +915,7 @@ export async function POST(req: NextRequest) {
       console.error("Erro consolidando msgs:", consolidErr?.message);
       // Continua com msg original se consolidacao falhar
     }
+    void qtdConsolidada; // reservado pra metricas futuras
 
     // Fluxo do cliente
     try {
@@ -5081,6 +5109,85 @@ async function handleConfirmarContextoInicial(phone: string, message: string) {
       message: `Sem problema! 😊 Vamos do inicio.\n\nO que voce precisa? *(digite o número)*\n\n1️⃣ *Pequenos Fretes*\n2️⃣ *Mudanca completa*\n3️⃣ *Guincho*\n4️⃣ *Duvidas frequentes*`,
     });
     return;
+  }
+
+  // BUG REAL CASO EDUARDO (7/Mai/2026): cliente nao respondeu 1/2/sim/nao —
+  // mandou MAIS BRIEFING ("Pra Barueri, na travessa da rua Niterói. No
+  // Jd Maria Helena, em Barueri") porque a msg dele chegou DEPOIS do
+  // bot mostrar o prompt de confirmacao. Antes o bot dumpava "Por favor
+  // responda 1/2", obrigando cliente a clicar do nada.
+  // Fix: se msg parece briefing adicional (>20 chars + palavras de
+  // endereco/material), re-extrai contexto consolidando com a msg
+  // original e atualiza confirmacao.
+  if (message.trim().length > 20) {
+    const lower2 = message.toLowerCase();
+    const palavrasContexto = [
+      "rua", "av ", "avenida", "travessa", "alameda",
+      "pra ", "para ", "destino", "coleta", "entrega",
+      "bairro", "centro", "cep", "numero", "número",
+      "geladeira", "fogao", "fogão", "sofa", "sofá", "cama", "mesa",
+      "armario", "armário", "guarda", "rack", "tv", "máquina", "maquina",
+      "caixa", "sacola", "moveis", "móveis", "mudanca", "mudança",
+    ];
+    const pareceBriefing = palavrasContexto.some((p) => lower2.includes(p));
+    if (pareceBriefing) {
+      // Busca contexto previo + msg original do bot_logs
+      const { data: logCtxPrev } = await supabase
+        .from("bot_logs")
+        .select("payload")
+        .filter("payload->>tipo", "eq", "contexto_extraido_inicial")
+        .filter("payload->>phone", "eq", phone)
+        .order("criado_em", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const msgOriginal =
+        ((logCtxPrev?.payload as any)?.mensagem_original as string | undefined) ||
+        "";
+      const textoCombinado = `${msgOriginal}\n${message.trim()}`.trim();
+      try {
+        const novoContexto = await extrairContextoInicial(textoCombinado);
+        if (novoContexto && novoContexto.confianca !== "baixa") {
+          // Atualiza sessao com contexto enriquecido
+          const itensComCaixas = (() => {
+            const partes: string[] = [];
+            if (novoContexto.itens.length > 0) partes.push(novoContexto.itens.join(", "));
+            if (novoContexto.qtd_caixas) partes.push(`${novoContexto.qtd_caixas} caixa${novoContexto.qtd_caixas > 1 ? "s" : ""}`);
+            if (novoContexto.qtd_sacolas) partes.push(`${novoContexto.qtd_sacolas} sacola${novoContexto.qtd_sacolas > 1 ? "s" : ""}`);
+            return partes.length > 0 ? partes.join(", ") : null;
+          })();
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const updatePayload: any = {
+            descricao_carga: itensComCaixas,
+            veiculo_sugerido: novoContexto.veiculo_sugerido,
+          };
+          if (novoContexto.andar_origem !== null && novoContexto.andar_origem > 0) {
+            updatePayload.andar = novoContexto.andar_origem;
+          }
+          if (novoContexto.tem_escada_origem) updatePayload.tem_escada = true;
+          if (novoContexto.precisa_ajudante) updatePayload.precisa_ajudante = true;
+          if (novoContexto.data_texto) updatePayload.data_agendada = novoContexto.data_texto;
+          if (novoContexto.periodo) updatePayload.periodo = novoContexto.periodo;
+          await updateSession(phone, updatePayload);
+          // Re-loga contexto enriquecido
+          await supabase.from("bot_logs").insert({
+            payload: {
+              tipo: "contexto_extraido_inicial",
+              phone,
+              contexto: novoContexto,
+              mensagem_original: textoCombinado.slice(0, 500),
+              enriquecido_apos_briefing_extra: true,
+            },
+          });
+          await sendToClient({
+            to: phone,
+            message: formatarConfirmacaoContexto(novoContexto),
+          });
+          return;
+        }
+      } catch {
+        // Falha silenciosa — segue pro fallback abaixo
+      }
+    }
   }
 
   // Nao entendeu - repete opcoes
@@ -9384,20 +9491,11 @@ const GUINCHO_CATEGORIAS: Record<string, string> = {
   "2": "Guincho Agendado",
 };
 
-// Precos por tipo de veiculo (guincho e ponto A ao ponto B, sem variar por motivo)
-const GUINCHO_PRECOS_VEICULO: Record<string, { base: number; porKm: number }> = {
-  moto: { base: 150, porKm: 5 },
-  carro_comum: { base: 200, porKm: 5 },
-  caminhonete_suv: { base: 280, porKm: 7 },
-  veiculo_grande: { base: 350, porKm: 8 },
-};
-
-const TIPO_VEICULO_NOME: Record<string, string> = {
-  carro_comum: "Hatch/Sedan",
-  caminhonete_suv: "SUV/Caminhonete",
-  veiculo_grande: "Van/Caminhao",
-  moto: "Moto",
-};
+// Precos por tipo de veiculo (guincho e ponto A ao ponto B, sem variar por motivo).
+// A TABELA MORA EM lib/guincho — a mesma que a /guincho do site usa pra cotar
+// na tela. Um lugar so': preco que muda, muda nos dois ao mesmo tempo.
+const GUINCHO_PRECOS_VEICULO = PRECOS_GUINCHO_LIB;
+const TIPO_VEICULO_NOME: Record<string, string> = NOME_GUINCHO_LIB;
 
 async function handleGuinchoCategoria(phone: string, message: string) {
   const lower = message.trim();

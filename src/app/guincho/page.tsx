@@ -2,6 +2,8 @@ import { Metadata } from "next";
 import Link from "next/link";
 import { WHATSAPP_LINK } from "@/lib/constants";
 import { Phone, Clock, MapPin, Shield, Truck, Zap } from "lucide-react";
+import { CotadorGuincho } from "@/components/cotador-guincho";
+import { GUINCHO_VEICULOS, KM_INCLUSOS } from "@/lib/guincho";
 
 export const metadata: Metadata = {
   title: "Guincho 24 Horas Osasco | Guincho Rapido Zona Oeste SP",
@@ -16,13 +18,19 @@ export const metadata: Metadata = {
   },
 };
 
+// O PRECO DO GUINCHO NAO MUDA PELO MOTIVO — muda pelo VEICULO e pela
+// distancia. Esta pagina anunciava "pneu furado a partir de R$ 180" e "moto a
+// partir de R$ 180" enquanto o motor cobra por veiculo (moto 150, hatch 200,
+// SUV 280, van 350). Ou seja: numero que ninguem cobra, e em alguns casos
+// MENOR do que o real. Mesmo defeito que a /carreto tinha. Agora o motivo fica
+// (serve pra pessoa se achar) e o preco sai da tabela de verdade, logo abaixo.
 const SERVICOS = [
-  { icon: "flat-tire", titulo: "Pneu Furado", desc: "Sem estepe? A gente leva seu veiculo pro borracheiro mais proximo.", preco: "A partir de R$ 180" },
-  { icon: "battery", titulo: "Bateria Descarregada", desc: "Carro nao liga? Guincho rapido ate a eletrica ou sua casa.", preco: "A partir de R$ 150" },
-  { icon: "engine", titulo: "Pane Mecanica", desc: "Motor parou? Levamos seu veiculo pra oficina com seguranca.", preco: "A partir de R$ 250" },
-  { icon: "accident", titulo: "Acidente", desc: "Bateu? Nao se preocupe. Guincho plataforma pra retirada segura.", preco: "A partir de R$ 350" },
-  { icon: "workshop", titulo: "Guincho p/ Oficina", desc: "Precisa levar o carro pra manutencao? A gente busca e leva.", preco: "A partir de R$ 200" },
-  { icon: "moto", titulo: "Guincho de Moto", desc: "Moto quebrou? Guincho especializado pra motos de qualquer porte.", preco: "A partir de R$ 180" },
+  { titulo: "Pneu Furado", desc: "Sem estepe? A gente leva seu veiculo pro borracheiro mais proximo." },
+  { titulo: "Bateria Descarregada", desc: "Carro nao liga? Guincho rapido ate a eletrica ou sua casa." },
+  { titulo: "Pane Mecanica", desc: "Motor parou? Levamos seu veiculo pra oficina com seguranca." },
+  { titulo: "Acidente", desc: "Bateu? Nao se preocupe. Guincho plataforma pra retirada segura." },
+  { titulo: "Guincho p/ Oficina", desc: "Precisa levar o carro pra manutencao? A gente busca e leva." },
+  { titulo: "Guincho de Moto", desc: "Moto quebrou? Guincho especializado pra motos de qualquer porte." },
 ];
 
 const DIFERENCIAIS = [
@@ -52,22 +60,34 @@ export default function GuinchoPage() {
             Guincho <span className="text-[#C9A84C]">24 Horas</span> em Osasco
           </h1>
           <p className="mb-8 text-lg text-gray-400 md:text-xl">
-            Seu carro parou? Pneu furou? Bateu? Calma. A Pegue resolve em minutos.
-            Orcamento instantaneo pelo WhatsApp.
+            Seu carro parou? Pneu furou? Bateu? Calma. A Pegue resolve em minutos — e o preco
+            voce ve aqui na tela, sem esperar ninguem responder.
           </p>
+          {/* O caminho principal e' o orcamento na tela, igual ao frete. O
+              WhatsApp fica do lado, pra quem prefere falar. */}
           <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
+            <Link
+              href="#cotar-guincho"
+              className="flex items-center gap-2 rounded-full bg-[#C9A84C] px-8 py-4 text-lg font-bold text-black transition-transform hover:scale-105"
+            >
+              <Zap className="h-5 w-5" />
+              Ver meu preco agora
+            </Link>
             <Link
               href={WHATSAPP_LINK}
               target="_blank"
-              className="flex items-center gap-2 rounded-full bg-[#C9A84C] px-8 py-4 text-lg font-bold text-black transition-transform hover:scale-105"
+              className="flex items-center gap-2 rounded-full border border-[#C9A84C] px-8 py-4 text-lg font-bold text-[#C9A84C] transition-colors hover:bg-[#C9A84C]/10"
             >
               <Phone className="h-5 w-5" />
-              Chamar Guincho Agora
+              Prefiro falar no WhatsApp
             </Link>
-            <p className="text-sm text-gray-500">Resposta em menos de 2 minutos</p>
           </div>
+          <p className="mt-4 text-sm text-gray-500">Preco na tela, sem cadastro · 24 horas</p>
         </div>
       </section>
+
+      {/* ORCAMENTO NA TELA — paridade com o frete (ordem do Fabio, 21/Nov). */}
+      <CotadorGuincho />
 
       {/* Diferenciais */}
       <section className="border-b border-[#C9A84C]/10 px-4 py-12">
@@ -93,10 +113,36 @@ export default function GuinchoPage() {
               <div key={s.titulo} className="rounded-xl border border-[#C9A84C]/20 bg-[#0A0A0A] p-6 transition-transform hover:scale-[1.02]">
                 <Truck className="mb-3 h-8 w-8 text-[#C9A84C]" />
                 <h3 className="mb-1 text-lg font-bold">{s.titulo}</h3>
-                <p className="mb-3 text-sm text-gray-400">{s.desc}</p>
-                <p className="text-sm font-bold text-[#C9A84C]">{s.preco}</p>
+                <p className="text-sm text-gray-400">{s.desc}</p>
               </div>
             ))}
+          </div>
+
+          {/* A tabela de verdade, tirada do mesmo lugar que o cotador usa. */}
+          <div className="mt-8 rounded-2xl border border-[#C9A84C]/20 bg-[#0A0A0A] p-6">
+            <p className="text-sm font-bold text-white">
+              O preco nao muda pelo motivo — muda pelo veiculo e pela distancia
+            </p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              {GUINCHO_VEICULOS.map((v) => (
+                <div
+                  key={v.chave}
+                  className="flex items-baseline justify-between gap-3 border-b border-gray-800 pb-2 last:border-b-0"
+                >
+                  <span className="text-sm text-gray-300">
+                    <span aria-hidden="true">{v.emoji}</span> {v.nome}
+                  </span>
+                  <span className="text-sm font-bold text-[#C9A84C]">
+                    a partir de R$ {v.base}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-4 text-xs text-gray-500">
+              O valor de partida ja inclui os primeiros {KM_INCLUSOS} km. Dai pra frente sobe com
+              a distancia. Guincho imediato de madrugada, fim de semana ou feriado tem taxa — o
+              orcamento na tela ja mostra ela separada.
+            </p>
           </div>
         </div>
       </section>
@@ -175,16 +221,26 @@ export default function GuinchoPage() {
             Precisa de <span className="text-[#C9A84C]">Guincho Agora</span>?
           </h2>
           <p className="mb-8 text-gray-400">
-            Nao perca tempo. Chama a Pegue no WhatsApp e resolve em minutos.
+            Nao perca tempo. Faz o orcamento aqui em quatro toques — e fecha no WhatsApp com
+            tudo ja escrito.
           </p>
-          <Link
-            href={WHATSAPP_LINK}
-            target="_blank"
-            className="inline-flex items-center gap-2 rounded-full bg-[#C9A84C] px-10 py-4 text-lg font-bold text-black transition-transform hover:scale-105"
-          >
-            <Phone className="h-5 w-5" />
-            Chamar Guincho pelo WhatsApp
-          </Link>
+          <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
+            <Link
+              href="#cotar-guincho"
+              className="inline-flex items-center gap-2 rounded-full bg-[#C9A84C] px-10 py-4 text-lg font-bold text-black transition-transform hover:scale-105"
+            >
+              <Zap className="h-5 w-5" />
+              Ver meu preco agora
+            </Link>
+            <Link
+              href={WHATSAPP_LINK}
+              target="_blank"
+              className="inline-flex items-center gap-2 rounded-full border border-[#C9A84C] px-10 py-4 text-lg font-bold text-[#C9A84C] transition-colors hover:bg-[#C9A84C]/10"
+            >
+              <Phone className="h-5 w-5" />
+              Chamar no WhatsApp
+            </Link>
+          </div>
           <p className="mt-4 text-xs text-gray-600">Atendimento 24h | Osasco e Zona Oeste SP</p>
         </div>
       </section>

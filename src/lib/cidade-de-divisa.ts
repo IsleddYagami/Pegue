@@ -25,6 +25,27 @@ import {
  * Decide a cotacao e, se a recusa for de cidade, tenta de novo com o centro da
  * cidade escolhida em maos. Qualquer outra recusa volta na hora.
  */
+/**
+ * Busca o centro das cidades ESCOLHIDAS, so' das pontas que divergiram do
+ * mapa. Serve pro frete e pro guincho — a regra e' a mesma nos dois.
+ */
+export async function centrosDaDivisa(
+  cidadeOrigem: string | null,
+  cidadeDestino: string | null,
+  geoOrigem: Ponto | null,
+  geoDestino: Ponto | null,
+): Promise<{ origem: Ponto | null; destino: Ponto | null }> {
+  const precisaOrigem = !!geoOrigem && !cidadeConfere(cidadeOrigem, geoOrigem.cidade);
+  const precisaDestino = !!geoDestino && !cidadeConfere(cidadeDestino, geoDestino.cidade);
+
+  const [origem, destino] = await Promise.all([
+    precisaOrigem && cidadeOrigem ? geocodeAddress(`${cidadeOrigem}, SP`) : null,
+    precisaDestino && cidadeDestino ? geocodeAddress(`${cidadeDestino}, SP`) : null,
+  ]);
+
+  return { origem, destino };
+}
+
 export async function decidirCotacaoComDivisa(
   pedido: PedidoCotacao,
   geoOrigem: Ponto | null,
@@ -33,14 +54,12 @@ export async function decidirCotacaoComDivisa(
   const primeira = decidirCotacao(pedido, geoOrigem, geoDestino);
   if (primeira.ok || primeira.motivo !== "cidade_nao_confere") return primeira;
 
-  // Busca o centro so' da ponta que divergiu.
-  const precisaOrigem = !!geoOrigem && !cidadeConfere(pedido.cidadeOrigem, geoOrigem.cidade);
-  const precisaDestino = !!geoDestino && !cidadeConfere(pedido.cidadeDestino, geoDestino.cidade);
+  const centros = await centrosDaDivisa(
+    pedido.cidadeOrigem,
+    pedido.cidadeDestino,
+    geoOrigem,
+    geoDestino,
+  );
 
-  const [origem, destino] = await Promise.all([
-    precisaOrigem && pedido.cidadeOrigem ? geocodeAddress(`${pedido.cidadeOrigem}, SP`) : null,
-    precisaDestino && pedido.cidadeDestino ? geocodeAddress(`${pedido.cidadeDestino}, SP`) : null,
-  ]);
-
-  return decidirCotacao(pedido, geoOrigem, geoDestino, { origem, destino });
+  return decidirCotacao(pedido, geoOrigem, geoDestino, centros);
 }

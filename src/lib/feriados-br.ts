@@ -66,13 +66,31 @@ export function getFeriadosBR(ano: number): Record<string, string> {
   return { ...FERIADOS_FIXOS_BR, ...feriadosMoveis(ano) };
 }
 
-// Aceita formatos: "DD/MM", "DD/MM - HH:MM", "01/05 - 16:00", "DD/MM/AAAA"
+// Aceita formatos: "AAAA-MM-DD" (o que o site manda), "DD/MM",
+// "DD/MM - HH:MM", "01/05 - 16:00", "DD/MM/AAAA".
 // Retorna { ehFeriado, nome } ou { ehFeriado: false }
 export function detectarFeriado(
   textoData: string | null | undefined,
   anoReferencia?: number,
 ): { ehFeriado: boolean; nome?: string } {
   if (!textoData) return { ehFeriado: false };
+
+  // DATA DO SITE (AAAA-MM-DD) PRIMEIRO — e' o formato do <input type="date">.
+  //
+  // MEDIDO NO AR em 21/Nov/2026: cotando Natal (2026-12-25) pelo site vinha
+  // R$ 350 sem adicional, e a MESMA data escrita 25/12/2026 vinha R$ 420 com
+  // "Natal". Motivo: so' existia a leitura DD/MM, e o regex pegava "26-12" de
+  // "2026-12-25" — lia dia 26. Ou seja, feriado nenhum era cobrado pelo site,
+  // e em ano terminado em 25 (2025-12-qualquer dia) cobrava Natal errado o
+  // mes inteiro. Com a data ISO o ANO tambem vem de dentro dela, nao do
+  // relogio do servidor.
+  const iso = textoData.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) {
+    const ano = parseInt(iso[1]);
+    const chave = `${String(parseInt(iso[3])).padStart(2, "0")}/${String(parseInt(iso[2])).padStart(2, "0")}`;
+    const nome = getFeriadosBR(ano)[chave];
+    return nome ? { ehFeriado: true, nome } : { ehFeriado: false };
+  }
 
   // Normaliza pra extrair DD/MM
   const match = textoData.match(/(\d{1,2})[\/\-](\d{1,2})/);

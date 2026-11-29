@@ -7,13 +7,13 @@ import { GUINCHO_VEICULOS, KM_INCLUSOS } from "@/lib/guincho";
 
 export const metadata: Metadata = {
   title: "Guincho 24 Horas Osasco | Guincho Rapido Zona Oeste SP",
-  description: "Guincho 24 horas em Osasco e Zona Oeste de SP. Atendimento imediato via WhatsApp. Pneu furado, pane mecanica, acidente, guincho de moto. Preco justo e rapido.",
+  description: "Guincho 24 horas em Osasco e Zona Oeste de SP. Preco na tela em 4 toques, sem cadastro, e fechamento pelo WhatsApp. Pneu furado, pane mecanica, acidente, guincho de moto.",
   keywords: "guincho 24 horas osasco, guincho osasco, guincho zona oeste, guincho rapido sp, guincho perto de mim, reboque osasco, auto socorro osasco, guincho moto osasco",
   // Mesmo defeito do /carreto: canonical herdado apontava pra home.
   alternates: { canonical: "/guincho" },
   openGraph: {
     title: "Guincho 24 Horas Osasco | Pegue",
-    description: "Guincho rapido em Osasco e Zona Oeste. Atendimento imediato via WhatsApp.",
+    description: "Guincho rapido em Osasco e Zona Oeste. Preco na tela, sem cadastro.",
     type: "website",
   },
 };

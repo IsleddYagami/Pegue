@@ -110,10 +110,11 @@ export default function HomePage() {
             {[
               { titulo: "Carreto / Frete", preco: "A partir de R$ 150", desc: "Sofa, geladeira, caixas. Busca e entrega no mesmo dia.", href: "/simular", naTela: true },
               { titulo: "Mudanca", preco: "A partir de R$ 500", desc: "De um quarto a casa inteira. A Pegue Resolve.", href: "/simular", naTela: true },
-              // Guincho nao tem cotacao na tela (o cotador e' so' de carga) e e'
-              // urgente: continua indo direto pro WhatsApp, que e' o caminho mais
-              // curto pra quem esta parado na rua.
-              { titulo: "Guincho 24h", preco: "A partir de R$ 150", desc: "Carro ou moto. Dia e noite. Rapido e seguro.", href: WHATSAPP_LINK, naTela: false },
+              // 21/Nov/2026: o guincho GANHOU cotacao na tela (/guincho), entao
+              // o cartao parou de mandar direto pro WhatsApp — quem esta parado
+              // na rua ve o preco na hora e fecha no zap com tudo escrito. O
+              // botao do WhatsApp continua la na propria pagina.
+              { titulo: "Guincho 24h", preco: "A partir de R$ 150", desc: "Carro ou moto. Dia e noite. Rapido e seguro.", href: "/guincho", naTela: true },
             ].map((srv) => (
               <a
                 key={srv.titulo}

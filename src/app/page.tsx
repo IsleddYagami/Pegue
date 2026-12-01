@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { MessageCircle, ArrowRight, Shield, Clock, Star, Zap, Truck, DollarSign } from "lucide-react";
+import { EXEMPLO_CONVERSA, EXEMPLO_DETALHE } from "@/lib/exemplo-conversa";
+import { PISO_FRETE, PISO_GUINCHO, PISO_MUDANCA, aPartirDe } from "@/lib/precos-anunciados";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { GameButton } from "@/components/game-button";
@@ -44,7 +46,7 @@ export default function HomePage() {
           {/* BADGE DE PRECO */}
           <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#C9A84C]/30 bg-[#C9A84C]/10 px-5 py-2 text-sm font-medium text-[#C9A84C] md:text-base">
             <Zap className="h-4 w-4" />
-            A partir de R$ 150 · Orçamento sem compromisso
+            A partir de R$ {PISO_FRETE} · Orçamento sem compromisso
           </div>
 
           {/* BOTAO PRINCIPAL — a COTACAO NA TELA.
@@ -108,13 +110,13 @@ export default function HomePage() {
 
           <div className="grid gap-4 md:grid-cols-3">
             {[
-              { titulo: "Carreto / Frete", preco: "A partir de R$ 150", desc: "Sofa, geladeira, caixas. Busca e entrega no mesmo dia.", href: "/simular", naTela: true },
-              { titulo: "Mudanca", preco: "A partir de R$ 500", desc: "De um quarto a casa inteira. A Pegue Resolve.", href: "/simular", naTela: true },
+              { titulo: "Carreto / Frete", preco: aPartirDe(PISO_FRETE), desc: "Sofa, geladeira, caixas. Busca e entrega no mesmo dia.", href: "/simular", naTela: true },
+              { titulo: "Mudanca", preco: aPartirDe(PISO_MUDANCA), desc: "De um quarto a casa inteira. A Pegue Resolve.", href: "/simular", naTela: true },
               // 21/Nov/2026: o guincho GANHOU cotacao na tela (/guincho), entao
               // o cartao parou de mandar direto pro WhatsApp — quem esta parado
               // na rua ve o preco na hora e fecha no zap com tudo escrito. O
               // botao do WhatsApp continua la na propria pagina.
-              { titulo: "Guincho 24h", preco: "A partir de R$ 150", desc: "Carro ou moto. Dia e noite. Rapido e seguro.", href: "/guincho", naTela: true },
+              { titulo: "Guincho 24h", preco: aPartirDe(PISO_GUINCHO), desc: "Carro ou moto. Dia e noite. Rapido e seguro.", href: "/guincho", naTela: true },
             ].map((srv) => (
               <a
                 key={srv.titulo}
@@ -300,8 +302,8 @@ export default function HomePage() {
                 <div className="flex justify-end"><div className="rounded-xl rounded-br-sm bg-[#C9A84C]/20 px-3 py-1.5"><p>Barra Funda</p></div></div>
                 <div className="flex justify-start">
                   <div className="rounded-xl rounded-bl-sm border border-[#C9A84C]/30 bg-[#C9A84C]/10 px-3 py-2">
-                    <p className="font-bold text-[#C9A84C]">✅ R$ 248</p>
-                    <p className="text-[10px] text-gray-400">17km · HR · sem ajudante</p>
+                    <p className="font-bold text-[#C9A84C]">✅ R$ {EXEMPLO_CONVERSA.total}</p>
+                    <p className="text-[10px] text-gray-400">{EXEMPLO_DETALHE}</p>
                   </div>
                 </div>
               </div>
@@ -495,7 +497,7 @@ export default function HomePage() {
               },
               {
                 q: "Quanto custa o frete?",
-                a: "A partir de R$ 150 para carreto pequeno. O valor final depende da distância, tipo de veículo e se precisa de ajudante. O orçamento é gratuito e sem compromisso."
+                a: `A partir de R$ ${PISO_FRETE} para carreto pequeno. O valor final depende da distância, tipo de veículo e se precisa de ajudante. O orçamento é gratuito e sem compromisso.`
               },
               {
                 q: "Quais formas de pagamento?",
@@ -545,7 +547,7 @@ export default function HomePage() {
             "@type": "FAQPage",
             "mainEntity": [
               { "@type": "Question", "name": "Como funciona a cotação?", "acceptedAnswer": { "@type": "Answer", "text": "Você manda uma mensagem no nosso WhatsApp com o endereço de origem, o destino e o que vai levar. Em minutos recebe o valor com o fretista disponível." }},
-              { "@type": "Question", "name": "Quanto custa o frete?", "acceptedAnswer": { "@type": "Answer", "text": "A partir de R$ 150 para carreto pequeno. O valor final depende da distância, tipo de veículo e se precisa de ajudante." }},
+              { "@type": "Question", "name": "Quanto custa o frete?", "acceptedAnswer": { "@type": "Answer", "text": `A partir de R$ ${PISO_FRETE} para carreto pequeno. O valor final depende da distância, tipo de veículo e se precisa de ajudante.` }},
               { "@type": "Question", "name": "Os fretistas são verificados?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. Todos passam por cadastro com CPF, CNH, selfie com documento, foto do veículo e aceite dos termos." }},
               { "@type": "Question", "name": "Preciso desmontar os móveis?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. Não fazemos desmontagem/montagem. Guarda-roupas, camas, beliches, estantes e armários grandes precisam estar desmontados antes da coleta." }},
               { "@type": "Question", "name": "Atende quais regiões?", "acceptedAnswer": { "@type": "Answer", "text": "Atendemos Osasco, Carapicuíba, Barueri, Cotia, Itapevi, Jandira e principais bairros da grande São Paulo (Zona Oeste, Zona Sul, ABC)." }},
@@ -581,7 +583,7 @@ export default function HomePage() {
           </h2>
 
           <p className="mt-4 text-lg text-gray-400">
-            Guincho e frete a partir de R$ 150. Preço na hora. Fretistas verificados.
+            Guincho e frete a partir de R$ {PISO_FRETE}. Preço na hora. Fretistas verificados.
           </p>
 
           <Link href="/simular"

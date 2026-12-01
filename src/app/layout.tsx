@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Bricolage_Grotesque } from "next/font/google";
 import "./globals.css";
 import { WHATSAPP_LINK } from "@/lib/constants";
+import { PISO_FRETE } from "@/lib/precos-anunciados";
 
 const inter = Inter({
   variable: "--font-sans",
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
     template: "%s | Pegue",
   },
   description:
-    "Carreto, mudanca e guincho em Osasco e Zona Oeste SP. Diz o que vai e recebe o preco na hora. A partir de R$ 150. Rapido, acessivel e sem burocracia.",
+    `Carreto, mudanca e guincho em Osasco e Zona Oeste SP. Diz o que vai e recebe o preco na hora. A partir de R$ ${PISO_FRETE}. Rapido, acessivel e sem burocracia.`,
   keywords: [
     "carreto osasco",
     "carreto zona oeste",
@@ -44,7 +45,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Pegue - Carreto, Mudanca e Guincho em Osasco e Zona Oeste SP",
-    description: "Carreto e mudanca a partir de R$ 150. Diz o que vai e recebe o preco na hora. Rapido e acessivel.",
+    description: `Carreto e mudanca a partir de R$ ${PISO_FRETE}. Diz o que vai e recebe o preco na hora. Rapido e acessivel.`,
     url: "https://www.chamepegue.com.br",
     siteName: "Pegue",
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Pegue - Soluções em Transportes e Fretes" }],
@@ -54,7 +55,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Pegue - Carreto, Mudanca e Guincho em Osasco",
-    description: "Carreto e mudanca a partir de R$ 150. Preco na hora pelo WhatsApp.",
+    description: `Carreto e mudanca a partir de R$ ${PISO_FRETE}. Preco na hora pelo WhatsApp.`,
     images: ["/og-image.png"],
   },
   robots: {

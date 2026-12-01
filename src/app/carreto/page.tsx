@@ -2,11 +2,12 @@ import { Metadata } from "next";
 import Link from "next/link";
 import { WHATSAPP_LINK } from "@/lib/constants";
 import { VEICULOS } from "@/lib/veiculos";
+import { PISO_FRETE, PISO_MUDANCA, TEXTO_AJUDANTE, aPartirDe } from "@/lib/precos-anunciados";
 import { Phone, Clock, MapPin, Shield, Truck, Zap, Package, Home, Building2 } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Carreto Osasco | Frete e Mudanca Zona Oeste SP",
-  description: "Carreto e mudanca em Osasco e Zona Oeste de SP. Pequenos fretes, mudanca completa, transporte de moveis. Orcamento pelo WhatsApp em minutos. A partir de R$ 150.",
+  description: `Carreto e mudanca em Osasco e Zona Oeste de SP. Pequenos fretes, mudanca completa, transporte de moveis. Orcamento pelo WhatsApp em minutos. A partir de R$ ${PISO_FRETE}.`,
   keywords: "carreto osasco, frete osasco, mudanca osasco, carreto zona oeste, carreto barato osasco, pequenos fretes osasco, mudanca residencial osasco, carreto perto de mim, frete barato osasco",
   // Sem canonical proprio a pagina herdava o "/" do layout e dizia ao Google
   // que ela e' copia da home — a landing inteira era descartada.
@@ -19,10 +20,10 @@ export const metadata: Metadata = {
 };
 
 const SERVICOS = [
-  { icon: Package, titulo: "Pequenos Fretes", desc: "Sofa, geladeira, maquina de lavar, caixas. Transporte rapido e seguro.", preco: "A partir de R$ 150" },
-  { icon: Home, titulo: "Mudanca Residencial", desc: "Mudanca completa de casa ou apartamento. Desmontagem e montagem.", preco: "A partir de R$ 300" },
+  { icon: Package, titulo: "Pequenos Fretes", desc: "Sofa, geladeira, maquina de lavar, caixas. Transporte rapido e seguro.", preco: aPartirDe(PISO_FRETE) },
+  { icon: Home, titulo: "Mudanca Residencial", desc: "Mudanca completa de casa ou apartamento. Desmontagem e montagem.", preco: aPartirDe(PISO_MUDANCA) },
   { icon: Building2, titulo: "Mudanca Comercial", desc: "Escritorio, loja, consultorio. Transportamos com cuidado e agilidade.", preco: "Sob consulta" },
-  { icon: Truck, titulo: "Carreto de Moveis", desc: "Comprou movel novo? A gente busca na loja e entrega na sua casa.", preco: "A partir de R$ 150" },
+  { icon: Truck, titulo: "Carreto de Moveis", desc: "Comprou movel novo? A gente busca na loja e entrega na sua casa.", preco: aPartirDe(PISO_FRETE) },
 ];
 
 const ITENS_POPULARES = [
@@ -77,7 +78,7 @@ export default function CarretoPage() {
           <p className="mb-4 text-lg text-gray-400 md:text-xl">
             Precisa transportar moveis? Vai mudar de casa? Diz o que vai pelo WhatsApp e recebe o orcamento na hora.
           </p>
-          <p className="mb-8 text-2xl font-bold text-[#C9A84C]">A partir de R$ 150</p>
+          <p className="mb-8 text-2xl font-bold text-[#C9A84C]">{aPartirDe(PISO_FRETE)}</p>
           <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
             <Link
               href={WHATSAPP_LINK}
@@ -142,7 +143,7 @@ export default function CarretoPage() {
             ))}
           </div>
           <p className="mt-6 text-center text-xs text-gray-500">
-            Preco de partida, pra trajeto curto. A partir dai sobe com a distancia. Ajudante: +R$ 80 ate 10km, +R$ 100 acima disso.
+            Preco de partida, pra trajeto curto. A partir dai sobe com a distancia. {TEXTO_AJUDANTE}
           </p>
         </div>
       </section>
@@ -250,7 +251,7 @@ export default function CarretoPage() {
             <Phone className="h-5 w-5" />
             Pedir Orcamento Gratis
           </Link>
-          <p className="mt-4 text-xs text-gray-600">A partir de R$ 150 | Osasco e Zona Oeste SP</p>
+          <p className="mt-4 text-xs text-gray-600">A partir de R$ {PISO_FRETE} | Osasco e Zona Oeste SP</p>
         </div>
       </section>
     </div>

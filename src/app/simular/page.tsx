@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { EXEMPLO_CONVERSA, EXEMPLO_DETALHE } from "@/lib/exemplo-conversa";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { Cotador } from "@/components/cotador";
@@ -145,8 +146,8 @@ export default function SimularPage() {
               {/* Bot manda preco */}
               <div className="flex justify-start">
                 <div className="rounded-xl rounded-bl-sm border border-[#C9A84C]/30 bg-[#C9A84C]/10 px-4 py-3">
-                  <p className="text-sm font-bold text-[#C9A84C]">✅ Total: R$ 248</p>
-                  <p className="mt-1 text-xs text-gray-400">HR, sem ajudante</p>
+                  <p className="text-sm font-bold text-[#C9A84C]">✅ Total: R$ {EXEMPLO_CONVERSA.total}</p>
+                  <p className="mt-1 text-xs text-gray-400">{EXEMPLO_DETALHE}</p>
                 </div>
               </div>
             </div>

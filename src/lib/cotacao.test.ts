@@ -42,6 +42,7 @@ function pedido(over: Partial<PedidoCotacao> = {}): PedidoCotacao {
     dataAgendada: null,
     servico: "frete",
     volumeDescarteM3: 0,
+    qtdItens: 1,
     ...over,
   };
 }

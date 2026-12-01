@@ -7,53 +7,16 @@
 // que equipe vai responder em instantes, e notifica admin pra aprovar.
 
 import { supabaseAdmin as supabase } from "@/lib/supabase-admin";
+import { validarLimiteAbsoluto, type ResultadoSanidade } from "./limites-preco";
 
-// === CAMADA 1: Limites absolutos por veiculo (cliente final paga) ===
-// Esses sao os tetos. Acima disso = quase certo que tem erro em algum lugar.
-const LIMITES_PRECO: Record<string, { min: number; max: number }> = {
-  carro_comum: { min: 120, max: 500 },
-  utilitario: { min: 150, max: 800 },
-  hr: { min: 220, max: 1800 },
-  caminhao_bau: { min: 500, max: 4000 },
-  guincho: { min: 150, max: 800 },
-  moto_guincho: { min: 130, max: 600 },
-};
-
-export type ResultadoSanidade =
-  | { ok: true; preco: number; motivo?: string }
-  | { ok: false; precoOriginal: number; motivo: string; tipo: "acima_max" | "anomalia_historica" };
-
-export function validarLimiteAbsoluto(
-  preco: number,
-  veiculo: string
-): ResultadoSanidade {
-  const limite = LIMITES_PRECO[veiculo];
-  if (!limite) {
-    // Veiculo desconhecido: nao trava mas registra
-    return { ok: true, preco };
-  }
-
-  // ABAIXO DO MINIMO: cobra o minimo automaticamente (nao trava)
-  if (preco < limite.min) {
-    return {
-      ok: true,
-      preco: limite.min,
-      motivo: `Preco calculado R$ ${preco} abaixo do minimo R$ ${limite.min}, cobrado minimo automaticamente`,
-    };
-  }
-
-  // ACIMA DO MAXIMO: bloqueia, precisa revisao manual
-  if (preco > limite.max) {
-    return {
-      ok: false,
-      precoOriginal: preco,
-      motivo: `Preco calculado R$ ${preco} acima do limite R$ ${limite.max} pra ${veiculo}`,
-      tipo: "acima_max",
-    };
-  }
-
-  return { ok: true, preco };
-}
+// === CAMADA 1: piso e teto por veiculo ===
+// Mora em lib/limites-preco.ts (puro, sem banco) e e' reexportado aqui pra
+// quem ja' chamava por este arquivo nao precisar mudar.
+export {
+  LIMITES_PRECO,
+  validarLimiteAbsoluto,
+  type ResultadoSanidade,
+} from "./limites-preco";
 
 // === CAMADA 2: Validacao cruzada com historico recente ===
 // Compara cotacao atual com media de cotacoes similares dos ultimos 30 dias.

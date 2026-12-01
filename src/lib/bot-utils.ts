@@ -528,6 +528,12 @@ export interface PrecoDetalhado {
   feriado: number;
   total: number;
   feriadoNome?: string;
+  /**
+   * O que as regras de excecao do Fabio (tabela ajustes_precos) mudaram no
+   * total. Zero quando nenhuma regra bateu. Quem aplica e' lib/preco-final.ts,
+   * a mesma camada que o bot do WhatsApp sempre aplicou.
+   */
+  ajuste?: number;
 }
 
 /**

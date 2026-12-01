@@ -10,6 +10,7 @@ import {
   normalizarPedido,
 } from "@/lib/cotacao";
 import { decidirCotacaoComDivisa } from "@/lib/cidade-de-divisa";
+import { MENSAGEM_REVISAO, precoDaTelaProducao } from "@/lib/preco-final";
 import {
   cabeNoVeiculo,
   descricaoCarga,
@@ -137,7 +138,36 @@ export async function POST(req: NextRequest) {
   const encaixe = cabeNoVeiculo(resumo, veiculo);
   const janela = String(body.janela ?? "").trim().slice(0, 40);
 
-  const valor = Number(cotacao.precos[veiculo]?.total ?? 0);
+  // AS MESMAS CAMADAS DA TELA (lib/preco-final.ts). Se o pedido nascesse sem
+  // elas, a tela mostraria um numero e o pedido nasceria com outro — e a regra
+  // de excecao do Fabio ficaria de fora justamente na hora de cobrar.
+  const final = await precoDaTelaProducao(cotacao.precos, {
+    km: cotacao.km,
+    zona: cotacao.zona,
+    qtdItens: cotacao.qtdItens,
+    ajudantes: pedido.ajudantes,
+    veiculoEscolhido: veiculo,
+  });
+
+  // Preco em revisao: o bot nao cota, manda pro humano. Aqui e' igual — o
+  // pedido NAO nasce com um numero que a propria sanidade reprovou.
+  if (final.revisao[veiculo]) {
+    await notificarAdmins(
+      "⚠️ *PEDIDO DO SITE COM PREÇO EM REVISÃO*",
+      telefone,
+      `Veículo ${veiculo}, de ${pedido.origem} para ${pedido.destino}. ` +
+        `Valor calculado R$ ${final.precos[veiculo].total} — ${final.revisao[veiculo]}. ` +
+        `Pedido NÃO foi criado; o cliente foi mandado pro WhatsApp. LIGAR PRA ELE.`,
+    );
+    return NextResponse.json({
+      ok: false,
+      motivo: "preco_em_revisao",
+      precisaHumano: true,
+      mensagem: MENSAGEM_REVISAO,
+    });
+  }
+
+  const valor = Number(final.precos[veiculo]?.total ?? 0);
   // Mesma guarda do bot: pedido com valor zero nao nasce. Melhor nenhum
   // pedido do que um pedido gratis por bug de calculo.
   if (!(valor > 0)) {

@@ -68,6 +68,8 @@ import { VEICULOS } from "@/lib/veiculos";
 const WHATSAPP = "5511970363713";
 
 type PrecoDetalhado = {
+  /** O que as regras de excecao do Fabio mudaram no total (0 quando nenhuma). */
+  ajuste?: number;
   base: number;
   ajudante: number;
   elevador: number;
@@ -96,6 +98,14 @@ type Resposta =
       /** Frete, descarte ou entulho. Quem decide e' o servidor, pelos itens. */
       servico?: ServicoCarga;
       adicionais?: { ajudantes?: number };
+      /**
+       * Veiculo cujo preco a sanidade reprovou (acima do teto ou fora da media
+       * historica). O bot do WhatsApp nunca mostrou numero nesse caso: manda
+       * pro humano. A tela faz igual — numero nenhum, WhatsApp com tudo
+       * escrito. LEI: jamais cotar sem certeza.
+       */
+      revisao?: Partial<Record<Chave, string>>;
+      mensagemRevisao?: string;
     }
   | { ok: false; motivo: string; mensagem?: string; precisaHumano?: boolean };
 
@@ -248,6 +258,11 @@ export function Cotador() {
             // servidor descobre se isso e' frete, descarte ou remocao de
             // entulho — e cobra diferente.
             itens,
+            // O veiculo escolhido vai junto pra sanidade historica rodar no
+            // MESMO veiculo que o bot roda. Trocar de veiculo depois nao
+            // refaz a cotacao: o piso/teto e as regras do Fabio ja' valem pros
+            // tres, e o /api/pedido confere de novo antes de criar o pedido.
+            veiculo,
           }),
         },
         25000,
@@ -358,7 +373,12 @@ export function Cotador() {
             : "térreo",
       ajudantes:
         resp?.ok === true ? (resp.adicionais?.ajudantes ?? ajudantes) : Math.max(ajudantes, AJUDANTES_MINIMOS[serv]),
-      valor: resp?.ok === true && veiculo ? reais(resp.precos[veiculo].total) : null,
+      // Em revisao NAO vai valor nenhum pro WhatsApp: a mensagem chega com
+      // tudo menos o preco, e quem fecha o preco e' ele.
+      valor:
+        resp?.ok === true && veiculo && !resp.revisao?.[veiculo]
+          ? reais(resp.precos[veiculo].total)
+          : null,
       nome: nomeCliente,
       telefone: telCliente,
       pedido: pedido?.codigo ?? null,
@@ -819,10 +839,42 @@ export function Cotador() {
                   {NOME_SERVICO[resp.servico]}
                 </p>
               )}
-              <p className="mt-2 text-5xl font-extrabold text-white md:text-6xl">
-                {reais(resp.precos[veiculo].total)}
-              </p>
-              <ul className="mx-auto mt-5 max-w-xs space-y-1 border-t border-[#C9A84C]/20 pt-4 text-left text-xs text-gray-400">
+              {resp.revisao?.[veiculo] ? (
+                /* PRECO EM REVISAO — o bot do WhatsApp nunca mostrou numero
+                   nesse caso, e a tela tambem nao mostra. Nao e' erro da
+                   pessoa e nao e' beco sem saida: o WhatsApp abre com tudo
+                   escrito e o preco fechado volta por lá. */
+                <div className="mt-4">
+                  <p className="text-2xl font-extrabold text-[#C9A84C] md:text-3xl">
+                    Preço a confirmar
+                  </p>
+                  <p className="mx-auto mt-3 max-w-md text-sm text-gray-300">
+                    {resp.mensagemRevisao ??
+                      "Esse pedido saiu de um valor que a gente confere antes de passar. Fala com a gente no WhatsApp que já vai com tudo escrito."}
+                  </p>
+                  <a
+                    href={linkWhats(
+                      textoDaCotacao(
+                        "Oi! Cotei no site e caiu pra confirmação de preço. Segue tudo:",
+                      ),
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#C9A84C] px-6 py-4 font-bold text-black hover:bg-[#d9b85c]"
+                  >
+                    <MessageCircle className="h-5 w-5" />
+                    Fechar preço no WhatsApp
+                  </a>
+                </div>
+              ) : (
+                <p className="mt-2 text-5xl font-extrabold text-white md:text-6xl">
+                  {reais(resp.precos[veiculo].total)}
+                </p>
+              )}
+              <ul
+                className="mx-auto mt-5 max-w-xs space-y-1 border-t border-[#C9A84C]/20 pt-4 text-left text-xs text-gray-400"
+                hidden={!!resp.revisao?.[veiculo]}
+              >
                 <li className="flex justify-between">
                   <span>
                     {resp.servico && resp.servico !== "frete"
@@ -863,6 +915,15 @@ export function Cotador() {
                     <span>{reais(resp.precos[veiculo].feriado)}</span>
                   </li>
                 )}
+                {/* Regra de excecao do Fabio (ajustes_precos). O extrato tem
+                    que fechar com o total: se o ajuste nao aparecesse, a soma
+                    das linhas nao daria o numero grande. */}
+                {!!resp.precos[veiculo].ajuste && (
+                  <li className="flex justify-between">
+                    <span>{resp.precos[veiculo].ajuste! > 0 ? "Ajuste" : "Desconto"}</span>
+                    <span>{reais(resp.precos[veiculo].ajuste!)}</span>
+                  </li>
+                )}
               </ul>
               {/* O que esta incluso: valor agregado na frente do preco. */}
               {resp.servico && resp.servico !== "frete" && (
@@ -897,7 +958,7 @@ export function Cotador() {
                     <span className="truncate text-sm text-gray-300">{v.nome}</span>
                   </span>
                   <span className="shrink-0 text-sm font-bold text-white">
-                    {reais(resp.precos[v.chave].total)}
+                    {resp.revisao?.[v.chave] ? "a confirmar" : reais(resp.precos[v.chave].total)}
                   </span>
                 </button>
               ))}
@@ -962,8 +1023,8 @@ export function Cotador() {
                   <p className="text-base font-bold text-white">Quero contratar</p>
                   <p className="mt-1 text-xs leading-relaxed text-gray-500">
                     Abre nosso WhatsApp com o orçamento inteiro já escrito — endereço, carga,
-                    veículo, dia, ajudantes e valor. Você só confirma a data; não precisa
-                    responder nada duas vezes.
+                    veículo, dia, ajudantes{resp.revisao?.[veiculo] ? "" : " e valor"}. Você só
+                    confirma a data; não precisa responder nada duas vezes.
                   </p>
                   <a
                     href={linkWhats(
@@ -992,71 +1053,76 @@ export function Cotador() {
                   </button>
                 </div>
 
-                {/* Caminho 2 — o site registra o pedido e a equipe chama. */}
-                <form
-                  onSubmit={fecharPedido}
-                  className="flex flex-col rounded-2xl border border-gray-800 bg-[#0A0A0A] p-6"
-                >
-                  <p className="text-base font-bold text-white">Ou deixa que a gente te chama</p>
-                  <p className="mt-1 text-xs leading-relaxed text-gray-500">
-                    Registra o pedido aqui — {VEICULOS.find((v) => v.chave === veiculo)?.nome} por{" "}
-                    {reais(resp.precos[veiculo].total)} — e a gente te chama no WhatsApp. Só o
-                    nome e o WhatsApp, sem cadastro, sem senha.
-                  </p>
-
-                  <div className="mt-5 grid gap-4">
-                    <div>
-                      <label htmlFor="pedido-nome" className="mb-2 block text-sm text-gray-400">
-                        Seu nome
-                      </label>
-                      <input
-                        id="pedido-nome"
-                        value={nomeCliente}
-                        onChange={(e) => setNomeCliente(e.target.value)}
-                        required
-                        minLength={2}
-                        placeholder="Como posso te chamar"
-                        className="w-full rounded-xl border border-gray-800 bg-black px-4 py-3 text-white outline-none focus:border-[#C9A84C]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pedido-tel" className="mb-2 block text-sm text-gray-400">
-                        Seu WhatsApp
-                      </label>
-                      <input
-                        id="pedido-tel"
-                        value={telCliente}
-                        onChange={(e) => setTelCliente(e.target.value)}
-                        required
-                        inputMode="tel"
-                        placeholder="DDD + número"
-                        className="w-full rounded-xl border border-gray-800 bg-black px-4 py-3 text-white outline-none focus:border-[#C9A84C]"
-                      />
-                    </div>
-                  </div>
-
-                  {erroPedido && (
-                    <p className="mt-4 flex items-start gap-2 text-sm text-red-400">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {erroPedido}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={fechando}
-                    className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#C9A84C] px-10 py-4 text-lg font-bold text-black transition-transform hover:scale-[1.02] disabled:opacity-60"
+                {/* Caminho 2 — o site registra o pedido e a equipe chama.
+                    So' aparece quando ha' preco: em revisao o /api/pedido
+                    recusa criar (o bot tambem nao cria), entao botao que nao
+                    funciona nao fica na tela. */}
+                {!resp.revisao?.[veiculo] && (
+                  <form
+                    onSubmit={fecharPedido}
+                    className="flex flex-col rounded-2xl border border-gray-800 bg-[#0A0A0A] p-6"
                   >
-                    {fechando ? (
-                      <>
-                        <Loader2 className="h-5 w-5 animate-spin" /> Abrindo o pedido...
-                      </>
-                    ) : (
-                      <>
-                        Confirmar pedido <ArrowRight className="h-5 w-5" />
-                      </>
+                    <p className="text-base font-bold text-white">Ou deixa que a gente te chama</p>
+                    <p className="mt-1 text-xs leading-relaxed text-gray-500">
+                      Registra o pedido aqui — {VEICULOS.find((v) => v.chave === veiculo)?.nome} por{" "}
+                      {reais(resp.precos[veiculo].total)} — e a gente te chama no WhatsApp. Só o
+                      nome e o WhatsApp, sem cadastro, sem senha.
+                    </p>
+
+                    <div className="mt-5 grid gap-4">
+                      <div>
+                        <label htmlFor="pedido-nome" className="mb-2 block text-sm text-gray-400">
+                          Seu nome
+                        </label>
+                        <input
+                          id="pedido-nome"
+                          value={nomeCliente}
+                          onChange={(e) => setNomeCliente(e.target.value)}
+                          required
+                          minLength={2}
+                          placeholder="Como posso te chamar"
+                          className="w-full rounded-xl border border-gray-800 bg-black px-4 py-3 text-white outline-none focus:border-[#C9A84C]"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="pedido-tel" className="mb-2 block text-sm text-gray-400">
+                          Seu WhatsApp
+                        </label>
+                        <input
+                          id="pedido-tel"
+                          value={telCliente}
+                          onChange={(e) => setTelCliente(e.target.value)}
+                          required
+                          inputMode="tel"
+                          placeholder="DDD + número"
+                          className="w-full rounded-xl border border-gray-800 bg-black px-4 py-3 text-white outline-none focus:border-[#C9A84C]"
+                        />
+                      </div>
+                    </div>
+
+                    {erroPedido && (
+                      <p className="mt-4 flex items-start gap-2 text-sm text-red-400">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {erroPedido}
+                      </p>
                     )}
-                  </button>
-                </form>
+
+                    <button
+                      type="submit"
+                      disabled={fechando}
+                      className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#C9A84C] px-10 py-4 text-lg font-bold text-black transition-transform hover:scale-[1.02] disabled:opacity-60"
+                    >
+                      {fechando ? (
+                        <>
+                          <Loader2 className="h-5 w-5 animate-spin" /> Abrindo o pedido...
+                        </>
+                      ) : (
+                        <>
+                          Confirmar pedido <ArrowRight className="h-5 w-5" />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                )}
               </div>
             )}
           </div>

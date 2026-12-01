@@ -59,6 +59,12 @@ export interface PedidoCotacao {
   /** m³ do que vai pro descarte. Vai pro pedido e pro atendimento. */
   volumeDescarteM3: number;
   /**
+   * Quantas linhas de item a pessoa marcou (minimo 1). Serve pras camadas que
+   * o bot do WhatsApp sempre aplicou: as regras de excecao do Fabio
+   * (ajustes_precos tem faixa de qtd_itens) e a sanidade historica.
+   */
+  qtdItens: number;
+  /**
    * A cidade que a PESSOA escolheu na tela, pra cada ponta. Serve pra uma coisa
    * so': conferir se o mapa entendeu a mesma cidade que ela disse.
    *
@@ -181,6 +187,12 @@ export type Cotacao = {
   servico: ServicoCarga;
   ajudantes: number;
   volumeDescarteM3: number;
+  /**
+   * Quantas linhas de item a pessoa marcou. Serve pras regras de excecao do
+   * Fabio (ajustes_precos tem faixa de qtd_itens) e pra sanidade historica —
+   * as mesmas camadas que o bot aplica, que conta os itens da descricao.
+   */
+  qtdItens: number;
 };
 
 function textoEndereco(v: unknown): string | null {
@@ -220,7 +232,8 @@ export function normalizarPedido(body: unknown): PedidoCotacao | null {
   // O servico sai dos itens, nao de um campo que o cliente manda. E os
   // ajudantes do servico mandam no que ele pediu: entulho entra com 3 mesmo
   // que a tela tenha vindo com 0 ("precisa de no minimo 3 pessoas").
-  const carga = servicoDaCarga(normalizarItensRecebidos(b.itens));
+  const itensEscolhidos = normalizarItensRecebidos(b.itens);
+  const carga = servicoDaCarga(itensEscolhidos);
   const ajudantesFinais = Math.min(
     ajudantesDoServico(carga.servico, ajudantes),
     MAX_AJUDANTES,
@@ -239,6 +252,8 @@ export function normalizarPedido(body: unknown): PedidoCotacao | null {
     ajudantes: ajudantesFinais,
     servico: carga.servico,
     volumeDescarteM3: carga.volumeDescarteM3,
+    // Pelo menos 1: o bot tambem nunca cota com zero item na conta das regras.
+    qtdItens: Math.max(1, itensEscolhidos.length),
     elevador,
     // Escada e elevador nao somam: se tem elevador, o numero de andares nao cobra.
     andares: Math.min(Math.max(Math.trunc(andaresRaw), 0), MAX_ANDARES),
@@ -348,6 +363,7 @@ export function decidirCotacao(
     servico: pedido.servico,
     ajudantes: pedido.ajudantes,
     volumeDescarteM3: pedido.volumeDescarteM3,
+    qtdItens: pedido.qtdItens,
   };
 }
 

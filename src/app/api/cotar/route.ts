@@ -7,6 +7,8 @@ import {
   normalizarPedido,
 } from "@/lib/cotacao";
 import { decidirCotacaoComDivisa } from "@/lib/cidade-de-divisa";
+import { MENSAGEM_REVISAO, precoDaTelaProducao } from "@/lib/preco-final";
+import { VEICULOS_CHAVES, type VeiculoChave } from "@/lib/veiculos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -69,6 +71,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ...r, mensagem: MENSAGEM_RECUSA[r.motivo] });
   }
 
+  // AS MESMAS DUAS CAMADAS QUE O WHATSAPP APLICA (lib/preco-final.ts):
+  // as regras de excecao do Fabio e a sanidade de piso/teto. Sem isso, regra
+  // criada por ele valia no WhatsApp e nao valia aqui, e preco que o bot acha
+  // suspeito saia direto na tela. LEI: jamais cotar sem certeza.
+  const escolhido = VEICULOS_CHAVES.includes(
+    (body as { veiculo?: string } | null)?.veiculo as VeiculoChave,
+  )
+    ? ((body as { veiculo?: string }).veiculo as VeiculoChave)
+    : null;
+
+  const final = await precoDaTelaProducao(r.precos, {
+    km: r.km,
+    zona: r.zona,
+    qtdItens: r.qtdItens,
+    ajudantes: pedido.ajudantes,
+    veiculoEscolhido: escolhido,
+  });
+
   return NextResponse.json({
     ok: true,
     km: r.km,
@@ -85,6 +105,9 @@ export async function POST(req: NextRequest) {
       elevador: pedido.elevador,
       dataAgendada: pedido.dataAgendada,
     },
-    precos: r.precos,
+    precos: final.precos,
+    // Veiculo que nao pode mostrar preco: vai pro humano, com o texto pronto.
+    revisao: final.revisao,
+    mensagemRevisao: Object.keys(final.revisao).length > 0 ? MENSAGEM_REVISAO : undefined,
   });
 }

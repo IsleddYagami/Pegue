@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
     zona: r.zona,
     qtdItens: r.qtdItens,
     ajudantes: pedido.ajudantes,
+    servico: r.servico,
     veiculoEscolhido: escolhido,
   });
 

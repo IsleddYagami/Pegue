@@ -22,6 +22,8 @@
 import type { PrecoDetalhado } from "./bot-utils";
 import { validarLimiteAbsoluto, type ResultadoSanidade } from "./limites-preco";
 import { VEICULOS_CHAVES, type VeiculoChave } from "./veiculos";
+import { PREMIO_SERVICO } from "./servicos-especiais";
+import type { ServicoCarga } from "./itens-carga";
 
 export type TabelaPrecos = Record<VeiculoChave, PrecoDetalhado>;
 
@@ -30,6 +32,12 @@ export interface CenarioFinal {
   zona: string;
   qtdItens: number;
   ajudantes: number;
+  /**
+   * Frete, descarte ou entulho. O piso e o teto da sanidade sobem no mesmo
+   * multiplicador do servico — sem isso, todo entulho (1,8x) estouraria o teto
+   * que foi medido em cima de frete e nenhum cliente de entulho veria preco.
+   */
+  servico?: ServicoCarga;
   /** O veiculo que a pessoa escolheu na tela, quando ela ja' escolheu. */
   veiculoEscolhido?: VeiculoChave | null;
 }
@@ -89,6 +97,7 @@ export async function precoDaTela(
   deps: CamadasDeps,
 ): Promise<PrecoRevisado> {
   const comAjudante = cenario.ajudantes > 0;
+  const fatorDoServico = PREMIO_SERVICO[cenario.servico ?? "frete"];
   const saida = { ...precos } as TabelaPrecos;
   const revisao: Partial<Record<VeiculoChave, MotivoRevisao>> = {};
 
@@ -106,7 +115,7 @@ export async function precoDaTela(
 
     // CAMADA 2a — piso e teto do veiculo. Abaixo do piso o bot cobra o piso;
     // acima do teto o bot nao cota. A tela faz igual.
-    const limite = validarLimiteAbsoluto(ajustado, chave);
+    const limite = validarLimiteAbsoluto(ajustado, chave, fatorDoServico);
     if (!limite.ok) {
       revisao[chave] = "acima_do_teto";
       saida[chave] = comAjuste(original, limite.precoOriginal);
@@ -119,13 +128,18 @@ export async function precoDaTela(
   // CAMADA 2b — media historica, so' no veiculo escolhido (igual ao bot).
   const escolhido = cenario.veiculoEscolhido;
   if (escolhido && !revisao[escolhido]) {
-    const r = await deps.historico(saida[escolhido].total, {
-      veiculo: escolhido,
-      km: cenario.km,
-      qtdItens: cenario.qtdItens,
-      temAjudante: comAjudante,
-    });
-    if (!r.ok) revisao[escolhido] = "anomalia_historica";
+    // Historico so' pra frete: a tabela corridas nao separa servico, e um
+    // entulho legitimo custa quase o dobro de um frete do mesmo km —
+    // comparar com frete reprovaria todos. Mesma regra do bot.
+    if (fatorDoServico === 1) {
+      const r = await deps.historico(saida[escolhido].total, {
+        veiculo: escolhido,
+        km: cenario.km,
+        qtdItens: cenario.qtdItens,
+        temAjudante: comAjudante,
+      });
+      if (!r.ok) revisao[escolhido] = "anomalia_historica";
+    }
   }
 
   return { precos: saida, revisao };

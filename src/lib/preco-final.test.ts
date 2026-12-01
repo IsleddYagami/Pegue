@@ -8,6 +8,7 @@
 
 import { describe, it, expect } from "vitest";
 import { calcularPrecosCompleto } from "./bot-utils";
+import { fecharPreco } from "./preco-do-pedido";
 import { validarLimiteAbsoluto } from "./limites-preco";
 import {
   comAjuste,
@@ -135,5 +136,72 @@ describe("comAjuste", () => {
     const novo = comAjuste(p, p.total + 55);
     expect(novo.ajuste).toBe(55);
     expect(novo.base + novo.ajudante + novo.elevador + novo.escada + novo.feriado + novo.ajuste!).toBe(novo.total);
+  });
+});
+
+// ===================================================================
+// O TETO ANDA COM O SERVICO — 01/Dez/2026.
+// Medido: entulho de utilitario, 19,8 km, 3 ajudantes = R$ 1.046, contra teto
+// de frete de R$ 800. Sem isto, TODO entulho cairia em "preço a confirmar" e
+// ninguem veria preco de entulho na tela — justo o servico que ele mandou
+// passar a cobrar.
+// ===================================================================
+describe("servico caro nao e' preco absurdo", () => {
+  function tabelaEntulho() {
+    const base = calcularPrecosCompleto(19.8, true, 0, false, "", null);
+    return {
+      utilitario: fecharPreco(base.utilitario, 19.8, 3, "entulho"),
+      hr: fecharPreco(base.hr, 19.8, 3, "entulho"),
+      caminhao_bau: fecharPreco(base.caminhao_bau, 19.8, 3, "entulho"),
+    };
+  }
+
+  it("entulho acima do teto de FRETE sai na tela — o teto sobe 1,8x junto", async () => {
+    const t = tabelaEntulho();
+    expect(t.utilitario.total).toBeGreaterThan(800); // teto de frete
+    const r = await precoDaTela(
+      t,
+      { km: 19.8, zona: "normal", qtdItens: 10, ajudantes: 3, servico: "entulho" },
+      SEM_CAMADA,
+    );
+    expect(r.revisao.utilitario).toBeUndefined();
+    expect(r.precos.utilitario.total).toBe(t.utilitario.total);
+  });
+
+  it("sem dizer o servico, o mesmo numero cai em revisao — prova que o fator e' o que muda", async () => {
+    const t = tabelaEntulho();
+    const r = await precoDaTela(
+      t,
+      { km: 19.8, zona: "normal", qtdItens: 10, ajudantes: 3 },
+      SEM_CAMADA,
+    );
+    expect(r.revisao.utilitario).toBe("acima_do_teto");
+  });
+
+  it("absurdo continua absurdo: entulho acima de 800 x 1,8 ainda vai pro humano", async () => {
+    const t = tabelaEntulho();
+    const r = await precoDaTela(
+      t,
+      { km: 19.8, zona: "normal", qtdItens: 10, ajudantes: 3, servico: "entulho" },
+      { ...SEM_CAMADA, ajustar: async () => 5000 },
+    );
+    expect(r.revisao.utilitario).toBe("acima_do_teto");
+  });
+
+  it("entulho nao passa pela media historica — ela so' conhece frete", async () => {
+    let chamou = 0;
+    const r = await precoDaTela(
+      tabelaEntulho(),
+      { km: 19.8, zona: "normal", qtdItens: 10, ajudantes: 3, servico: "entulho", veiculoEscolhido: "hr" },
+      {
+        ...SEM_CAMADA,
+        historico: async (p) => {
+          chamou++;
+          return { ok: false, precoOriginal: p, motivo: "x", tipo: "anomalia_historica" };
+        },
+      },
+    );
+    expect(chamou).toBe(0);
+    expect(r.revisao.hr).toBeUndefined();
   });
 });

@@ -64,7 +64,7 @@ import { uploadFotoPrestador } from "@/lib/storage-prestadores";
 import { gerarSimulacao, formatarMensagemSimulacao, nomeVeiculo as nomeVeiculoAval, type SimulacaoAvaliacao } from "@/lib/simulacao-avaliacao";
 import { criteriosMediaDaSimulacao, invalidarCacheAjustes } from "@/lib/ajustes-precos";
 import { AVISO_SERVICO, servicoDoTexto } from "@/lib/servico-do-texto";
-import { ajudantesDoServico, NOME_SERVICO } from "@/lib/servicos-especiais";
+import { ajudantesDoServico, NOME_SERVICO, PREMIO_SERVICO } from "@/lib/servicos-especiais";
 import { fecharPreco } from "@/lib/preco-do-pedido";
 import { isAdminPhone, isPhoneTeste, getAdminPhones } from "@/lib/admin-auth";
 import { notificarAdmins, notificarAdminsComClaim, notificarAssuncaoAtendimento } from "@/lib/admin-notify";
@@ -3764,6 +3764,8 @@ async function calcularEEnviarOrcamento(phone: string, qtdAjudantes: number) {
     km: distanciaKm,
     qtdItens: qtdItensTotal,
     temAjudante: ajudantesFinais > 0,
+    // O teto sobe junto com o servico: entulho de 1,8x nao e' "preco absurdo".
+    fatorDoServico: PREMIO_SERVICO[servicoCarga],
   });
 
   if (!sanidade.ok) {

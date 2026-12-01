@@ -88,13 +88,27 @@ export async function validarPrecoFinal(
     km: number;
     qtdItens: number;
     temAjudante: boolean;
+    /**
+     * Multiplicador do servico (1 no frete, 1,3 no descarte, 1,8 no entulho).
+     * Sobe o piso e o teto junto com o preco — se nao, a trava chamaria de
+     * absurdo o valor que a propria regra do Fabio mandou cobrar.
+     */
+    fatorDoServico?: number;
   }
 ): Promise<ResultadoSanidade> {
+  const fator = cenario.fatorDoServico ?? 1;
+
   // Camada 1: limite absoluto
-  const c1 = validarLimiteAbsoluto(preco, cenario.veiculo);
+  const c1 = validarLimiteAbsoluto(preco, cenario.veiculo, fator);
   if (!c1.ok) return c1; // se abaixo do min, ja aplicou correcao. Se acima do max, bloqueia
 
-  // Camada 2: historico (so se camada 1 passou)
+  // Camada 2: historico — SO' PRA FRETE.
+  // A media historica sai da tabela corridas, que nao separa servico: um
+  // entulho legitimo custa quase o dobro de um frete do mesmo km, entao
+  // comparar com frete reprovaria TODOS os entulhos. Enquanto nao houver
+  // historico proprio de entulho e descarte, a camada 2 nao opina neles.
+  if (fator !== 1) return { ok: true, preco: c1.preco, motivo: c1.motivo };
+
   const c2 = await validarComHistorico(c1.preco, cenario);
   if (!c2.ok) return c2;
 

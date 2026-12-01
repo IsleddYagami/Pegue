@@ -12,6 +12,8 @@
 import { describe, it, expect } from "vitest";
 import {
   agoraEmSaoPaulo,
+  ehFeriadoNacional,
+  FERIADOS_MM_DD_ANTIGOS,
   GUINCHO_CHAVES,
   GUINCHO_PRECOS_VEICULO,
   GUINCHO_VEICULOS,
@@ -163,5 +165,49 @@ describe("o relogio e' o de Sao Paulo, nao o do servidor", () => {
     const sp = agoraEmSaoPaulo(new Date("2026-11-30T02:00:00Z"));
     expect(sp.getDay()).toBe(0);
     expect(precoGuincho(20, "carro_comum", "agora", sp).taxaNome).toBe("noturno");
+  });
+});
+
+// ===================================================================
+// UM CALENDARIO SO' PRO SITE INTEIRO — 01/Dez/2026.
+//
+// O guincho tinha a propria lista de 8 datas fixas. Faltava 20/11 (feriado
+// nacional desde 2024) e faltavam os moveis (Carnaval, Sexta-feira Santa,
+// Corpus Christi). No mesmo dia, o frete cobrava feriado e o guincho nao.
+// ===================================================================
+describe("o feriado do guincho e' o mesmo feriado do frete", () => {
+  it("cobre TODAS as datas que a lista antiga cobria", () => {
+    for (const mmdd of FERIADOS_MM_DD_ANTIGOS) {
+      const [mes, dia] = mmdd.split("-").map(Number);
+      const d = new Date(2026, mes - 1, dia, 14, 0, 0);
+      expect(ehFeriadoNacional(d).ehFeriado, `${mmdd} tem que ser feriado`).toBe(true);
+    }
+  });
+
+  it("20/Nov (Consciencia Negra) agora cobra taxa de feriado — antes nao cobrava", () => {
+    const consciencia = new Date(2026, 10, 20, 14, 0, 0); // sexta, 20/Nov/2026
+    expect(ehFeriadoNacional(consciencia).nome).toBe("Consciencia Negra");
+    const p = precoGuincho(5, "carro_comum", "agora", consciencia);
+    expect(p.base).toBe(200);
+    expect(p.total).toBe(260); // 200 x 1,3
+    expect(p.taxaNome).toBe("feriado");
+    expect(p.nomeFeriado).toBe("Consciencia Negra");
+  });
+
+  it("feriado MOVEL tambem entra: Sexta-feira Santa de 2027 (26/Mar)", () => {
+    const sextaSanta = new Date(2027, 2, 26, 14, 0, 0);
+    expect(ehFeriadoNacional(sextaSanta).nome).toBe("Sexta-feira Santa");
+    expect(precoGuincho(5, "moto", "agora", sextaSanta).taxaNome).toBe("feriado");
+  });
+
+  it("dia comum continua sem taxa nenhuma", () => {
+    expect(ehFeriadoNacional(DIA_COMUM).ehFeriado).toBe(false);
+    expect(precoGuincho(5, "carro_comum", "agora", DIA_COMUM).taxaNome).toBe("");
+  });
+
+  it("agendado nao paga feriado nenhum, nem no Natal nem no 20/11", () => {
+    const consciencia = new Date(2026, 10, 20, 14, 0, 0);
+    expect(precoGuincho(5, "carro_comum", "agendado", consciencia).total).toBe(200);
+    expect(precoGuincho(5, "carro_comum", "agendado", NATAL).total).toBe(200);
   });
 });

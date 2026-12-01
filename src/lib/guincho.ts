@@ -18,6 +18,8 @@
 // LEI: jamais cotar sem certeza. Quem decide se pode cotar e' a rota, com o
 // mapa confirmando as duas pontas e a cidade que a pessoa escolheu.
 
+import { detectarFeriado } from "./feriados-br";
+
 export const GUINCHO_CHAVES = ["moto", "carro_comum", "caminhonete_suv", "veiculo_grande"] as const;
 export type GuinchoChave = (typeof GUINCHO_CHAVES)[number];
 
@@ -81,8 +83,21 @@ export const NOME_GUINCHO: Record<GuinchoChave, string> = Object.fromEntries(
 
 export type QuandoGuincho = "agora" | "agendado";
 
-/** Feriados nacionais que o bot ja' considera. Mesma lista, mesmo formato. */
-export const FERIADOS_MM_DD = [
+/**
+ * FERIADO E' UM FATO SO', E MORA NUM LUGAR SO': lib/feriados-br.ts.
+ *
+ * DEFEITO MEDIDO EM 01/Dez/2026: o guincho tinha a propria lista de 8 datas
+ * fixas, copiada do bot. Faltava 20/11 (Consciencia Negra, feriado nacional
+ * desde 2024) e faltavam os feriados MOVEIS inteiros - Carnaval, Sexta-feira
+ * Santa e Corpus Christi. Resultado: no 20/11 e na Sexta-feira Santa o frete
+ * cobrava +20% de feriado e o guincho imediato cobrava taxa nenhuma, no mesmo
+ * site, no mesmo dia. A conta do guincho agora pergunta pro MESMO calendario
+ * do frete.
+ *
+ * A lista antiga fica exportada so' pra trava poder provar que o calendario
+ * novo cobre tudo o que ela cobria (ver guincho.test.ts).
+ */
+export const FERIADOS_MM_DD_ANTIGOS = [
   "01-01",
   "04-21",
   "05-01",
@@ -92,6 +107,16 @@ export const FERIADOS_MM_DD = [
   "11-15",
   "12-25",
 ] as const;
+
+/** A data no formato que o calendario do frete le (AAAA-MM-DD). */
+export function dataISO(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Feriado nacional neste dia? Mesmo calendario do frete, moveis incluidos. */
+export function ehFeriadoNacional(d: Date): { ehFeriado: boolean; nome?: string } {
+  return detectarFeriado(dataISO(d));
+}
 
 /**
  * O RELOGIO QUE VALE E' O DE SAO PAULO, nao o do servidor.
@@ -116,6 +141,8 @@ export interface PrecoGuincho {
   total: number;
   /** "noturno", "feriado", "noturno + feriado", "fim de semana" ou "". */
   taxaNome: string;
+  /** Nome do feriado, quando a taxa de feriado entrou ("Natal", "Carnaval..."). */
+  nomeFeriado?: string;
   km: number;
 }
 
@@ -151,11 +178,12 @@ export function precoGuincho(
   const diaSemana = agora.getDay();
   const noturno = hora >= 22 || hora < 6;
   const fimDeSemana = diaSemana === 0 || diaSemana === 6;
-  const mmdd = `${String(agora.getMonth() + 1).padStart(2, "0")}-${String(agora.getDate()).padStart(2, "0")}`;
-  const feriado = (FERIADOS_MM_DD as readonly string[]).includes(mmdd);
+  const diaFeriado = ehFeriadoNacional(agora);
+  const feriado = diaFeriado.ehFeriado;
 
   let total = base;
   let taxaNome = "";
+  let nomeFeriado: string | undefined;
   if (noturno) {
     total = Math.round(total * 1.3);
     taxaNome = "noturno";
@@ -164,11 +192,12 @@ export function precoGuincho(
     // Noturno + feriado nao cobra duas vezes — o bot faz exatamente assim.
     total = Math.round(total * (noturno ? 1 : 1.3));
     taxaNome = taxaNome ? "noturno + feriado" : "feriado";
+    nomeFeriado = diaFeriado.nome;
   }
   if (fimDeSemana && !feriado && !noturno) {
     total = Math.round(total * 1.2);
     taxaNome = "fim de semana";
   }
 
-  return { base, taxa: total - base, total, taxaNome, km: kmSeguro };
+  return { base, taxa: total - base, total, taxaNome, nomeFeriado, km: kmSeguro };
 }

@@ -18,6 +18,9 @@ import {
 } from "@/lib/bot-sessions";
 import { MSG } from "@/lib/bot-messages";
 import {
+  ehGuinchoChave,
+  precoGuincho,
+  type QuandoGuincho,
   GUINCHO_PRECOS_VEICULO as PRECOS_GUINCHO_LIB,
   NOME_GUINCHO as NOME_GUINCHO_LIB,
 } from "@/lib/guincho";
@@ -9810,25 +9813,19 @@ async function cotarGuinchoEFinalizar(phone: string) {
   else if (descCarga.includes("Caminhonete") || descCarga.includes("SUV")) tipoVeic = "caminhonete_suv";
   else if (descCarga.includes("Veiculo grande")) tipoVeic = "veiculo_grande";
 
-  const precoInfo = GUINCHO_PRECOS_VEICULO[tipoVeic] || { base: 200, porKm: 5 };
-  const kmExtra = Math.max(0, distKm - 5);
-  let valorTotal = Math.round(precoInfo.base + kmExtra * precoInfo.porKm);
-
-  // Taxas adicionais (noturno/feriado/fim de semana) so aplicam pra guincho IMEDIATO
-  let taxaExtra = "";
-  if (categoriaNum === "1") {
-    const agora = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-    const hora = agora.getHours();
-    const diaSemana = agora.getDay();
-    const isNoturno = hora >= 22 || hora < 6;
-    const isFimDeSemana = diaSemana === 0 || diaSemana === 6;
-    const feriados = ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "12-25"];
-    const mesdia = `${String(agora.getMonth() + 1).padStart(2, "0")}-${String(agora.getDate()).padStart(2, "0")}`;
-    const isFeriado = feriados.includes(mesdia);
-    if (isNoturno) { valorTotal = Math.round(valorTotal * 1.3); taxaExtra = "noturno"; }
-    if (isFeriado) { valorTotal = Math.round(valorTotal * (isNoturno ? 1 : 1.3)); taxaExtra = taxaExtra ? "noturno + feriado" : "feriado"; }
-    if (isFimDeSemana && !isFeriado && !isNoturno) { valorTotal = Math.round(valorTotal * 1.2); taxaExtra = "fim de semana"; }
-  }
+  // A CONTA DO GUINCHO MORA EM lib/guincho.ts — AQUI SO' SE CHAMA.
+  //
+  // Antes, esta funcao refazia a conta inteira na mao: base + km extra, taxa
+  // noturna, fim de semana e uma lista PROPRIA de 8 feriados fixos. A tela do
+  // site passou a usar precoGuincho() e as duas contas comecaram a andar
+  // separadas — no 20/Nov e na Sexta-feira Santa o site cobrava feriado e o
+  // WhatsApp nao. Agora e' a MESMA funcao, com o MESMO calendario do frete,
+  // e o fuso de Sao Paulo vem de dentro dela.
+  const chaveVeic = ehGuinchoChave(tipoVeic) ? tipoVeic : "carro_comum";
+  const quandoGuincho: QuandoGuincho = categoriaNum === "1" ? "agora" : "agendado";
+  const precoCalc = precoGuincho(distKm, chaveVeic, quandoGuincho);
+  const valorTotal = precoCalc.total;
+  const taxaExtra = precoCalc.taxaNome;
 
   const categoria = GUINCHO_CATEGORIAS[categoriaNum] || "Guincho";
 

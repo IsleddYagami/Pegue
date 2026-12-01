@@ -548,6 +548,20 @@ export function precoAjudante(distanciaKm: number): number {
   return distanciaKm <= 10 ? 80 : 100;
 }
 
+/**
+ * O que os ajudantes ALEM DO PRIMEIRO custam.
+ *
+ * O motor de preco cobra UM ajudante; cada um a mais custa o mesmo valor da
+ * tabela. Isto existe pra tela e o bot do WhatsApp fazerem essa conta com a
+ * MESMA funcao: ate 01/Dez/2026 o webhook tinha a conta escrita na mao
+ * (`qtdAjudantes === 2 ? 80 : 100`), que nem sabia somar o terceiro ajudante —
+ * e o entulho entra com 3 por ordem do Fabio.
+ */
+export function extraDeAjudantes(distanciaKm: number, ajudantes: number): number {
+  const extras = Math.max(0, Math.trunc(ajudantes) - 1);
+  return extras * precoAjudante(distanciaKm);
+}
+
 export function calcularPrecos(
   distanciaKm: number,
   veiculoTipo: string = "utilitario",

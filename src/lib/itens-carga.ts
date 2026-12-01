@@ -24,6 +24,7 @@
 // cobranca. Se a tabela errar um item, ninguem paga errado.
 
 import { sugerirVeiculoPorVolumePeso, calcularVolumeM3 } from "./bot-utils";
+import { servicoDoTexto } from "./servico-do-texto";
 
 export type Ambiente = "sala" | "quarto" | "cozinha" | "escritorio" | "outros" | "descarte";
 
@@ -263,6 +264,31 @@ export function servicoDaCarga(escolhidos: readonly ItemEscolhido[]): ServicoDaC
     if (cat.servico === "entulho") temEntulho = true;
     else temDescarte = true;
     volumeDescarteM3 += unidade(e).volumeM3 * qtd;
+  }
+
+  // O QUE A PESSOA ESCREVE NO "nao achou na lista?" TAMBEM VALE.
+  //
+  // Ate 01/Dez/2026 so' o item de catalogo carregava a marca do servico: quem
+  // digitava "entulho da obra" no campo livre pagava preco de frete comum na
+  // tela — o mesmo buraco que o WhatsApp tinha. A leitura do texto e' a MESMA
+  // dos dois lados (lib/servico-do-texto), com as mesmas palavras.
+  if (!temEntulho && !temDescarte) {
+    const livre = escolhidos
+      .filter((e) => Math.trunc(e.qtd) > 0 && e.nomeLivre)
+      .map((e) => e.nomeLivre)
+      .join(" | ");
+    const doTexto = servicoDoTexto(livre);
+    if (doTexto !== "frete") {
+      // Volume do descarte continua saindo da medida do proprio item, nao de
+      // chute: item livre sem medida entra com 0 e quem mede e' o atendimento.
+      const volumeLivre = escolhidos
+        .filter((e) => Math.trunc(e.qtd) > 0 && e.nomeLivre)
+        .reduce((soma, e) => soma + unidade(e).volumeM3 * Math.trunc(e.qtd), 0);
+      return {
+        servico: doTexto,
+        volumeDescarteM3: Math.round(volumeLivre * 1000) / 1000,
+      };
+    }
   }
 
   return {

@@ -4,6 +4,7 @@
 // (guincho/moto_guincho) — paridade com fluxo principal do Pegue.
 
 import { calcularPrecos } from "@/lib/bot-utils";
+import { fecharPreco } from "@/lib/preco-do-pedido";
 import { ROTAS, type Rota, enderecoPorZona } from "@/lib/rotas-simulacao";
 
 // Tabela de precos do guincho (espelha GUINCHO_PRECOS_VEICULO em webhook/route.ts).
@@ -194,8 +195,9 @@ export function gerarSimulacao(veiculosEscolhidos: string[]): SimulacaoAvaliacao
   const temElevador = andaresOrigem > 0 ? sortearTemElevador() : false;
   const temEscada = andaresOrigem > 0 && !temElevador;
 
-  // calcularPrecos so aceita boolean pra ajudante. Pra 2 ajudantes,
-  // adicionamos manualmente o extra (mesmo padrao em webhook/route.ts:3049).
+  // calcularPrecos so aceita boolean pra ajudante; o ajudante a mais entra
+  // por fecharPreco — a MESMA funcao da tela e do WhatsApp (01/Dez/2026).
+  // Antes a conta estava escrita na mao aqui tambem, e era a terceira copia.
   const precos = calcularPrecos(
     rota.km,
     veiculo,
@@ -204,8 +206,9 @@ export function gerarSimulacao(veiculosEscolhidos: string[]): SimulacaoAvaliacao
     temElevador,
     enderecoPorZona(rota.zonaDestino)
   );
-  const ajudanteExtra = qtdAjudantes === 2 ? (rota.km <= 10 ? 80 : 100) : 0;
-  const precoPegue = precos.padrao.total + ajudanteExtra;
+  // O simulador sorteia so' cenario de frete comum (o pool nao tem entulho
+  // nem descarte), entao o servico aqui e' sempre "frete".
+  const precoPegue = fecharPreco(precos.padrao, rota.km, qtdAjudantes, "frete").total;
 
   return {
     veiculo,

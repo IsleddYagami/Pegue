@@ -63,6 +63,9 @@ import { supabaseAdmin as supabase } from "@/lib/supabase-admin";
 import { uploadFotoPrestador } from "@/lib/storage-prestadores";
 import { gerarSimulacao, formatarMensagemSimulacao, nomeVeiculo as nomeVeiculoAval, type SimulacaoAvaliacao } from "@/lib/simulacao-avaliacao";
 import { criteriosMediaDaSimulacao, invalidarCacheAjustes } from "@/lib/ajustes-precos";
+import { AVISO_SERVICO, servicoDoTexto } from "@/lib/servico-do-texto";
+import { ajudantesDoServico, NOME_SERVICO } from "@/lib/servicos-especiais";
+import { fecharPreco } from "@/lib/preco-do-pedido";
 import { isAdminPhone, isPhoneTeste, getAdminPhones } from "@/lib/admin-auth";
 import { notificarAdmins, notificarAdminsComClaim, notificarAssuncaoAtendimento } from "@/lib/admin-notify";
 import { foraDoEstado } from "@/lib/cotacao";
@@ -3713,7 +3716,8 @@ async function calcularEEnviarOrcamento(phone: string, qtdAjudantes: number) {
   const session = await getSession(phone);
   if (!session) return;
 
-  await updateSession(phone, { precisa_ajudante: qtdAjudantes > 0 });
+  // Os ajudantes finais (o entulho pode forcar 3) sao gravados mais abaixo,
+  // junto com o preco — aqui so' fica o log do que o cliente pediu.
   await supabase.from("bot_logs").insert({ payload: { tipo: "qtd_ajudantes", phone, qtd: qtdAjudantes } });
 
   let distanciaKm = 2;
@@ -3725,10 +3729,24 @@ async function calcularEEnviarOrcamento(phone: string, qtdAjudantes: number) {
   }
 
   const veiculo = session.veiculo_sugerido || "utilitario";
-  const precos = calcularPrecos(distanciaKm, veiculo, qtdAjudantes > 0, session.andar || 0, false, session.destino_endereco || "", session.data_agendada || null);
 
-  const ajudanteExtra = qtdAjudantes === 2 ? (distanciaKm <= 10 ? 80 : 100) : 0;
-  const totalAntes = precos.padrao.total + ajudanteExtra;
+  // ENTULHO E DESCARTE TAMBEM NO WHATSAPP — ordem dele, 01/Dez/2026
+  // ("leva pro zap"). A tela sabia pelo catalogo de itens; aqui o servico sai
+  // do TEXTO que o cliente escreveu (lib/servico-do-texto). O preco e os
+  // ajudantes minimos continuam vindo de lib/servicos-especiais, a MESMA
+  // tabela da tela — ordem de 15/Nov: entulho "precisa de no minimo 3
+  // pessoas" e descarte "pelo menos 30% maior que um frete comum".
+  const servicoCarga = servicoDoTexto(session.descricao_carga);
+  const ajudantesFinais = ajudantesDoServico(servicoCarga, qtdAjudantes);
+
+  const precos = calcularPrecos(distanciaKm, veiculo, ajudantesFinais > 0, session.andar || 0, false, session.destino_endereco || "", session.data_agendada || null);
+
+  // Ajudantes extras + premio do servico: MESMA funcao que a tela usa
+  // (lib/preco-do-pedido). Antes a conta estava escrita na mao aqui e so'
+  // sabia somar o SEGUNDO ajudante — com 3, o terceiro saia de graca — e
+  // premio de servico nao existia neste lado.
+  const precoFechado = fecharPreco(precos.padrao, distanciaKm, ajudantesFinais, servicoCarga);
+  const totalAntes = precoFechado.total;
 
   const { aplicarAjustes } = await import("@/lib/ajustes-precos");
   const qtdItensTotal = (session.descricao_carga || "").split(",").length;
@@ -3737,7 +3755,7 @@ async function calcularEEnviarOrcamento(phone: string, qtdAjudantes: number) {
     zona: precos.zona,
     km: distanciaKm,
     qtdItens: qtdItensTotal,
-    comAjudante: qtdAjudantes > 0,
+    comAjudante: ajudantesFinais > 0,
   });
 
   const { validarPrecoFinal } = await import("@/lib/sanidade-preco");
@@ -3745,7 +3763,7 @@ async function calcularEEnviarOrcamento(phone: string, qtdAjudantes: number) {
     veiculo,
     km: distanciaKm,
     qtdItens: qtdItensTotal,
-    temAjudante: qtdAjudantes > 0,
+    temAjudante: ajudantesFinais > 0,
   });
 
   if (!sanidade.ok) {
@@ -3792,6 +3810,9 @@ O cliente recebeu mensagem de espera. Acesse o admin pra aprovar ou ajustar.`
     step: temData ? "aguardando_confirmacao" : "aguardando_data",
     distancia_km: distanciaKm,
     valor_estimado: precoValidado,
+    // O entulho pode ter forcado 3 ajudantes: quem vai pro prestador e pro
+    // admin e' o numero que o cliente esta PAGANDO, nao o que ele pediu.
+    precisa_ajudante: ajudantesFinais > 0,
   });
 
   const obsFeriado = precos.padrao.feriado > 0
@@ -3803,7 +3824,8 @@ O cliente recebeu mensagem de espera. Acesse o admin pra aprovar ou ajustar.`
   // Senao, manda orcamento que pede data, e cliente vai pra aguardando_data normal.
   if (temData) {
     const detalhes: string[] = [];
-    if (qtdAjudantes > 0) detalhes.push(`🙋 Com ${qtdAjudantes === 1 ? "ajudante" : "2 ajudantes"}`);
+    if (ajudantesFinais > 0) detalhes.push(`🙋 Com ${ajudantesFinais === 1 ? "ajudante" : `${ajudantesFinais} ajudantes`}`);
+    if (servicoCarga !== "frete") detalhes.push(`♻️ ${NOME_SERVICO[servicoCarga]} — descarte do material incluido`);
     if (session.tem_escada && session.andar && session.andar > 0) detalhes.push(`🪜 ${session.andar}o andar (escada)`);
     await sendToClient({
       to: phone,
@@ -3827,10 +3849,16 @@ O cliente recebeu mensagem de espera. Acesse o admin pra aprovar ou ajustar.`
         veiculoNome[veiculo] || "Utilitario",
         precoValidado.toString(),
         obsFeriado,
-        qtdAjudantes,
+        ajudantesFinais,
       ),
     });
   }
+
+  // O cliente tem que SABER o que foi entendido — e poder corrigir. O texto
+  // livre nao tem catalogo: se eu li "entulho" onde era frete, ele digita
+  // EDITAR e refaz. LEI: jamais cotar sem certeza.
+  const aviso = AVISO_SERVICO[servicoCarga];
+  if (aviso) await sendToClient({ to: phone, message: aviso });
 }
 
 // Mostra os enderecos identificados pra cliente CONFIRMAR antes de cotar.

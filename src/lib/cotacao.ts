@@ -11,14 +11,15 @@ import {
   calcularDistanciaKm,
   calcularPrecosCompleto,
   detectarZona,
-  precoAjudante,
+  extraDeAjudantes,
 } from "./bot-utils";
 import {
   normalizarItensRecebidos,
   servicoDaCarga,
   type ServicoCarga,
 } from "./itens-carga";
-import { ajudantesDoServico, aplicarPremio } from "./servicos-especiais";
+import { ajudantesDoServico } from "./servicos-especiais";
+import { fecharPreco } from "./preco-do-pedido";
 
 export const MAX_ENDERECO = 200;
 export const MAX_ANDARES = 30;
@@ -342,15 +343,13 @@ export function decidirCotacao(
     pedido.dataAgendada,
   );
 
-  // Ordem: primeiro a conta do frete com todos os ajudantes, depois o premio
-  // do servico em cima do total. O premio tem que pegar o trabalho inteiro —
-  // se entrasse antes dos ajudantes, 3 pessoas num entulho sairiam pelo preco
-  // de frete comum.
-  const comAjudantes = comAjudantesExtras(precos, km, pedido.ajudantes);
+  // Ajudantes extras + premio do servico, na ordem que o Fabio mandou. A
+  // conta mora em lib/preco-do-pedido, e o bot do WhatsApp chama a MESMA.
+  const ajudantesReais = Math.min(Math.trunc(pedido.ajudantes), MAX_AJUDANTES);
   const premiado = {
-    utilitario: aplicarPremio(comAjudantes.utilitario, pedido.servico),
-    hr: aplicarPremio(comAjudantes.hr, pedido.servico),
-    caminhao_bau: aplicarPremio(comAjudantes.caminhao_bau, pedido.servico),
+    utilitario: fecharPreco(precos.utilitario, km, ajudantesReais, pedido.servico),
+    hr: fecharPreco(precos.hr, km, ajudantesReais, pedido.servico),
+    caminhao_bau: fecharPreco(precos.caminhao_bau, km, ajudantesReais, pedido.servico),
   };
 
   return {
@@ -378,9 +377,8 @@ export function comAjudantesExtras(
   km: number,
   ajudantes: number,
 ): ReturnType<typeof calcularPrecosCompleto> {
-  const extras = Math.max(0, Math.min(Math.trunc(ajudantes), MAX_AJUDANTES) - 1);
-  if (extras <= 0) return precos;
-  const adicional = extras * precoAjudante(km);
+  const adicional = extraDeAjudantes(km, Math.min(Math.trunc(ajudantes), MAX_AJUDANTES));
+  if (adicional <= 0) return precos;
   const somar = (p: (typeof precos)["utilitario"]) => ({
     ...p,
     ajudante: p.ajudante + adicional,

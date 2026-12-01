@@ -9,6 +9,7 @@ import {
   itemPorId,
   normalizarItensRecebidos,
   resumirCarga,
+  servicoDaCarga,
 } from "./itens-carga";
 
 // O catalogo substitui a foto (tirada da frente em 6/Nov) e a estimativa por IA
@@ -228,5 +229,36 @@ describe("normalizarItensRecebidos — o navegador nao e de confianca", () => {
       { id: "x", qtd: 1, nomeLivre: "a".repeat(5000) },
     ]);
     expect(r[0].nomeLivre?.length).toBe(80);
+  });
+});
+
+// ===================================================================
+// ITEM ESCRITO NO CAMPO LIVRE — 01/Dez/2026.
+// Quem digitava "entulho da obra" no "nao achou na lista?" pagava preco de
+// frete comum na tela. Mesma leitura do WhatsApp (lib/servico-do-texto).
+// ===================================================================
+describe("servico escrito no campo livre", () => {
+  it("entulho digitado no campo livre vira entulho", () => {
+    const r = servicoDaCarga([{ id: "outro", qtd: 1, nomeLivre: "entulho da obra, uns 15 sacos" }]);
+    expect(r.servico).toBe("entulho");
+  });
+
+  it("descarte digitado no campo livre vira descarte", () => {
+    const r = servicoDaCarga([{ id: "outro", qtd: 1, nomeLivre: "armario velho pra jogar fora" }]);
+    expect(r.servico).toBe("descarte");
+  });
+
+  it("item livre comum continua frete — nao encarece por digitar", () => {
+    const r = servicoDaCarga([{ id: "outro", qtd: 1, nomeLivre: "piano de parede" }]);
+    expect(r.servico).toBe("frete");
+  });
+
+  it("item de catalogo com marca manda mais que o texto livre", () => {
+    const r = servicoDaCarga([
+      { id: "entulho_saco", qtd: 5 },
+      { id: "outro", qtd: 1, nomeLivre: "uma mesa" },
+    ]);
+    expect(r.servico).toBe("entulho");
+    expect(r.volumeDescarteM3).toBeGreaterThan(0);
   });
 });
